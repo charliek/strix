@@ -1,0 +1,19 @@
+# nfpm config for the strix Arch Linux package (.pkg.tar.zst).
+# Built by .github/workflows/release.yml on ubuntu-24.04 (amd64 -> x86_64)
+# and ubuntu-24.04-arm (arm64 -> aarch64).
+name: strix
+arch: ${STRIX_ARCH}
+version: ${STRIX_VERSION}
+platform: linux
+maintainer: Charlie Knudsen <charlie.knudsen@gmail.com>
+vendor: charliek
+homepage: https://github.com/charliek/strix
+license: MIT
+description: "A focused, polished TUI for staging changes and viewing diffs"
+depends:
+  - glibc
+  - gcc-libs
+  - git
+contents:
+  - src: ./dist/strix
+    dst: /usr/bin/strix
