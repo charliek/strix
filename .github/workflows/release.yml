@@ -146,6 +146,33 @@ jobs:
         if: ${{ matrix.deb }}
         run: cargo deb --no-build --target ${{ matrix.target }}
 
+      - name: Install nfpm
+        if: ${{ matrix.deb }}
+        run: |
+          set -euo pipefail
+          ver="2.46.3"
+          case "${{ matrix.arch }}" in
+            amd64) nfpm_arch="x86_64" ;;
+            arm64) nfpm_arch="arm64" ;;
+          esac
+          curl -fsSL "https://github.com/goreleaser/nfpm/releases/download/v${ver}/nfpm_${ver}_Linux_${nfpm_arch}.tar.gz" \
+            -o /tmp/nfpm.tgz
+          sudo tar -C /usr/local/bin -xzf /tmp/nfpm.tgz nfpm
+          nfpm --version
+
+      - name: Build Arch .pkg.tar.zst
+        if: ${{ matrix.deb }}
+        env:
+          STRIX_ARCH: ${{ matrix.arch }}
+          STRIX_VERSION: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          export STRIX_VERSION="${STRIX_VERSION#v}"
+          mkdir -p dist out
+          install -m 0755 "target/${{ matrix.target }}/release/strix" dist/strix
+          nfpm pkg --packager archlinux --config packaging/nfpm-arch.yaml --target out/
+          ls -la out/
+
       - name: Upload assets to the Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -155,6 +182,9 @@ jobs:
           assets=( "strix_${{ matrix.os }}_${{ matrix.arch }}.tar.gz" )
           for d in "target/${{ matrix.target }}/debian/"strix_*.deb; do
             assets+=( "$d" )
+          done
+          for p in out/strix-*.pkg.tar.zst; do
+            assets+=( "$p" )
           done
           gh release upload "${GITHUB_REF_NAME}" "${assets[@]}" --clobber
 
