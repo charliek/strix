@@ -122,9 +122,7 @@ impl Repo {
         let refs = self.gix.references().context("opening refs")?;
         let mut names = Vec::new();
         for branch in refs.local_branches().context("listing local branches")? {
-            let branch = branch
-                .map_err(anyhow::Error::from_boxed)
-                .context("iterating local branches")?;
+            let branch = branch.context("iterating local branches")?;
             names.push(String::from_utf8_lossy(branch.name().shorten()).into_owned());
         }
         Ok(names)

@@ -123,14 +123,11 @@ impl Repo {
     }
 
     fn merge_base_of(&self, a: ObjectId, b: ObjectId, a_op: &str, b_op: &str) -> Result<ObjectId> {
-        use gix::repository::merge_base::Error;
         self.gix()
             .merge_base(a, b)
+            .map_err(|e| anyhow!("finding the merge base of '{a_op}' and '{b_op}': {e}"))?
             .map(|id| id.detach())
-            .map_err(|e| match e {
-                Error::NotFound { .. } => anyhow!("no merge base between '{a_op}' and '{b_op}'"),
-                other => anyhow!("finding the merge base of '{a_op}' and '{b_op}': {other}"),
-            })
+            .ok_or_else(|| anyhow!("no merge base between '{a_op}' and '{b_op}'"))
     }
 }
 

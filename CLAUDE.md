@@ -90,6 +90,7 @@ Adding a dependency: name the constraint, prefer pure-Rust, keep wrappers small.
 
 Rust **1.97.1**, pinned in `rust-toolchain.toml` and `.mise.toml`. `.cargo/config.toml`
 enables the MSRV-aware resolver (`incompatible-rust-versions = "fallback"`).
+Python **3.13** (docs site only) is pinned in `.python-version` and `.mise.toml`.
 
 > Note: the project initially pinned 1.85.0 (mirroring roost) but the mid-2026
 > ecosystem — gix 0.84, etc. — needs a newer compiler, so strix tracks current
@@ -126,7 +127,7 @@ enables the MSRV-aware resolver (`incompatible-rust-versions = "fallback"`).
 **Not part of `make check`.** The docs site has its own toolchain (uv/Python)
 and its own CI workflows; the Rust gates do not cover it, and it does not need
 to run for a change that touches neither. Run it for commits touching `docs/`,
-`zensical.toml`, `pyproject.toml`, `uv.lock`, or either docs workflow — both
+`zensical.toml`, `pyproject.toml`, `uv.lock`, `.python-version`, or either docs workflow — both
 workflows trigger on those shared inputs (and each additionally on its own
 file), because a dependency or lockfile change can break the build just as
 easily as a content change:

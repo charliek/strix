@@ -12,6 +12,9 @@ mise install        # or: rustup will auto-install from rust-toolchain.toml
 `.cargo/config.toml` turns on the MSRV-aware resolver so cargo prefers
 dependency versions compatible with the pinned toolchain.
 
+The docs site builds with Python **3.13**, pinned in `.python-version` (which
+`uv` reads) and `.mise.toml`.
+
 ## Common tasks
 
 `make help` lists everything. The essentials:
