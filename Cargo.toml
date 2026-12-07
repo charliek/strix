@@ -25,7 +25,7 @@ revision = ""
 
 [dependencies]
 # TUI
-ratatui = "0.29.0"
+ratatui = "0.30.2"
 unicode-width = "0.2"
 
 # Git (pure-Rust reads; mutations shell out to `git`, see src/git/ops.rs)
