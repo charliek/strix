@@ -8,6 +8,37 @@ Each release below is headed by a `## vX.Y.Z` entry added by
 `/release-workflows:release`; `release.yml` turns that section into the GitHub
 Release notes.
 
+## v0.1.1 — 2026-12-06
+
+A maintenance release: a security fix in a shipped dependency, a round of
+dependency upgrades, and Arch Linux packages. No user-facing behaviour changes.
+Merged via #41 and #43.
+
+### Added
+- **Arch Linux packages** (#41) — each release now also ships `x86_64` and
+  `aarch64` `.pkg.tar.zst` packages beside the `.deb`s. They install
+  `/usr/bin/strix` and depend on `git`.
+
+### Changed
+- **Dependency upgrades** (#43) — gix 0.91, ratatui 0.30 (crossterm 0.29),
+  notify 9.0 with notify-debouncer-mini 0.8, and a semver-compatible refresh of
+  the rest of `Cargo.lock`. Rendered frames were checked against v0.1.0
+  and match exactly. The one visible difference is the wording of the error
+  for an unknown revision (`strix diff nosuchref`); its exit code is unchanged.
+- **Docs toolchain** (#43) — zensical 0.1.5, with the docs build's Python
+  pinned to 3.13 in `.python-version`.
+
+### Fixed
+- **Security: quick-xml denial of service** (#43) — quick-xml, pulled in via
+  syntect's plist support, moves from 0.39.4 to 0.42.0, fixing
+  RUSTSEC-2026-0194 (quadratic time on duplicate attributes) and
+  RUSTSEC-2026-0195 (unbounded namespace allocation). Also picks up the
+  gix-packetline fix for GHSA-2vh6-hw4j-32ww and drops the crates behind the
+  lru, heapless, memmap2, faster-hex and anyhow unsoundness advisories.
+- **Auto-refresh keeps catching finished writes under notify 9** (#43) — the new
+  debouncer drops access events by default, including the "file closed after
+  writing" event the watcher relies on; strix now asks for it explicitly.
+
 ## v0.1.0 — 2026-09-11
 
 History becomes a full review surface — a commit's files flow past as one
