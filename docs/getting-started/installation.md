@@ -67,10 +67,12 @@ omarchy update && omarchy pkg add strix
 
 `omarchy update` picks up the new repository and upgrades the system. Use it
 rather than `pacman -Syu`: Omarchy blocks a direct `pacman -Syu` that would
-upgrade packages. Answer yes when it asks to continue. If you cancel,
-`omarchy update` still exits successfully without syncing, and `omarchy pkg add`
-then fails with `target not found`. Later `omarchy update` runs keep strix
-current along with everything else.
+upgrade packages. Answer yes when it asks to continue. Cancelling still exits
+successfully, so the `&&` doesn't stop `omarchy pkg add`, which installs without
+syncing. It fails with `target not found` on a first setup, but if an earlier
+sync cached the stridelabs database it installs from that without the system
+upgrade. If you cancelled, run `omarchy update` again. Later `omarchy update`
+runs keep strix current along with everything else.
 
 **Keep the repository across channel changes.** Switching Omarchy channels, or
 running `omarchy refresh pacman`, replaces `/etc/pacman.conf` with Omarchy's
