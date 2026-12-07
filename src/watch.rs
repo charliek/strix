@@ -12,9 +12,10 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use notify::event::{AccessKind, AccessMode};
 use notify::{
-    Event, EventHandler, EventKind, RecommendedWatcher, RecursiveMode, Watcher, WatcherKind,
+    Event, EventHandler, EventKind, EventKindMask, RecommendedWatcher, RecursiveMode, Watcher,
+    WatcherKind,
 };
-use notify_debouncer_mini::{new_debouncer_opt, Config, DebounceEventResult};
+use notify_debouncer_mini::{new_debouncer_opt, Config, DebounceEventResult, DebouncedEventBatch};
 
 /// How long FS-event activity must settle before a refresh signal is sent.
 const DEBOUNCE: Duration = Duration::from_millis(250);
@@ -35,8 +36,14 @@ pub fn spawn(root: PathBuf, extra: Vec<PathBuf>) -> Result<Receiver<()>> {
     // Establish the watch on this thread so a setup failure (e.g. inotify
     // limits) surfaces to the caller rather than dying silently in a thread.
     let (debounce_tx, debounce_rx) = mpsc::channel::<DebounceEventResult>();
+    // The debouncer's default mask (`CORE`) drops every access event, including
+    // the `Access(Close(Write))` that [`forwards`] relies on; add it back.
+    let notify_config = notify::Config::default()
+        .with_event_kinds(EventKindMask::CORE | EventKindMask::ACCESS_CLOSE);
     let mut debouncer = new_debouncer_opt::<_, FilteredWatcher>(
-        Config::default().with_timeout(DEBOUNCE),
+        Config::default()
+            .with_timeout(DEBOUNCE)
+            .with_notify_config(notify_config),
         debounce_tx,
     )
     .context("create file watcher")?;
@@ -63,12 +70,13 @@ pub fn spawn(root: PathBuf, extra: Vec<PathBuf>) -> Result<Receiver<()>> {
         let _debouncer = debouncer;
         for batch in debounce_rx {
             let relevant = match batch {
-                Ok(events) => events
+                Ok(DebouncedEventBatch::Events(events)) => events
                     .iter()
                     .any(|e| is_relevant(&e.path) && !under_object_dir(&e.path, &object_dirs)),
-                // A watch error (e.g. a queue overflow) means we may have missed
-                // changes — refresh to be safe.
-                Err(_) => true,
+                // A rescan, a watch error (e.g. a queue overflow) or a batch kind
+                // added later all mean we may have missed changes — refresh to be
+                // safe.
+                Ok(_) | Err(_) => true,
             };
             if relevant {
                 if signal_tx.send(()).is_err() {

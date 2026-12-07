@@ -45,8 +45,8 @@ syntect = { version = "5.3.0", default-features = false, features = ["default-fa
 two-face = { version = "0.5", default-features = false, features = ["syntect-fancy"] }
 
 # Filesystem watching (auto-refresh); debouncer coalesces event bursts
-notify = "8.2"
-notify-debouncer-mini = "0.7"
+notify = "9.0"
+notify-debouncer-mini = "0.8"
 
 # Config / theming. toml_edit is used only by the config write-back path
 # (src/config.rs `persist`) — it preserves comments/unknown keys/formatting on
