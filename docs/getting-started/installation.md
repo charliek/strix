@@ -50,23 +50,26 @@ printf '[stridelabs]\nServer = https://pkgs.stridelabs.ai/arch/$arch\n' | \
   sudo tee /etc/pacman.d/stridelabs.conf >/dev/null
 grep -qxF 'Include = /etc/pacman.d/stridelabs.conf' /etc/pacman.conf || \
   echo 'Include = /etc/pacman.d/stridelabs.conf' | sudo tee -a /etc/pacman.conf >/dev/null
-sudo pacman -Syu
 ```
 
 `pacman-key --lsign-key` trusts the repository's key on this machine only. The
 repository section lives in its own file, `/etc/pacman.d/stridelabs.conf`, and
 `pacman.conf` gets a single `Include` line, so running the block again changes
-nothing. `-Syu` upgrades the whole system along with the refresh. Arch doesn't
-support refreshing the package list (`-Sy`) and then installing on top of
-packages that weren't upgraded.
+nothing. The block doesn't sync anything. Each install path below syncs with a
+full system upgrade, because Arch doesn't support refreshing the package list
+(`-Sy`) and then installing on top of packages that weren't upgraded.
 
 ### Install on Omarchy
 
 ```bash
+omarchy update
 omarchy pkg add strix
 ```
 
-`omarchy update` then upgrades strix along with the rest of the system.
+`omarchy update` picks up the new repository and upgrades the system. Use it
+rather than `pacman -Syu`: Omarchy blocks a direct `pacman -Syu` that would
+upgrade packages. Later `omarchy update` runs keep strix current along with
+everything else.
 
 **Keep the repository across channel changes.** Switching Omarchy channels, or
 running `omarchy refresh pacman`, replaces `/etc/pacman.conf` with Omarchy's
@@ -92,10 +95,11 @@ asks for your password when it re-adds the line. Without the hook, run the
 ### Install on Arch Linux
 
 ```bash
-sudo pacman -S strix
+sudo pacman -Syu strix
 ```
 
-`sudo pacman -Syu` then picks up new releases.
+This syncs the new repository, upgrades the system and installs strix in one
+transaction. Later `sudo pacman -Syu` runs pick up new releases.
 
 ## Linux (`.deb`, no apt repo)
 

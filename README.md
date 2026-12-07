@@ -59,8 +59,8 @@ Add the signed `stridelabs` repository once (see the
 then:
 
 ```bash
-omarchy pkg add strix     # Omarchy
-sudo pacman -S strix      # plain Arch
+omarchy update && omarchy pkg add strix     # Omarchy
+sudo pacman -Syu strix                      # plain Arch
 ```
 
 Direct `.deb` downloads and building from source are in the
