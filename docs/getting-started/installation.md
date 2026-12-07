@@ -49,7 +49,7 @@ sudo pacman-key --lsign-key "$FPR"
 printf '[stridelabs]\nServer = https://pkgs.stridelabs.ai/arch/$arch\n' | \
   sudo tee /etc/pacman.d/stridelabs.conf >/dev/null
 grep -qxF 'Include = /etc/pacman.d/stridelabs.conf' /etc/pacman.conf || \
-  echo 'Include = /etc/pacman.d/stridelabs.conf' | sudo tee -a /etc/pacman.conf >/dev/null
+  printf '\nInclude = /etc/pacman.d/stridelabs.conf\n' | sudo tee -a /etc/pacman.conf >/dev/null
 ```
 
 `pacman-key --lsign-key` trusts the repository's key on this machine only. The
@@ -67,8 +67,10 @@ omarchy update && omarchy pkg add strix
 
 `omarchy update` picks up the new repository and upgrades the system. Use it
 rather than `pacman -Syu`: Omarchy blocks a direct `pacman -Syu` that would
-upgrade packages. Later `omarchy update` runs keep strix current along with
-everything else.
+upgrade packages. Answer yes when it asks to continue. If you cancel,
+`omarchy update` still exits successfully without syncing, and `omarchy pkg add`
+then fails with `target not found`. Later `omarchy update` runs keep strix
+current along with everything else.
 
 **Keep the repository across channel changes.** Switching Omarchy channels, or
 running `omarchy refresh pacman`, replaces `/etc/pacman.conf` with Omarchy's
@@ -83,13 +85,13 @@ printf '%s\n' \
   '# Re-add the stridelabs repository after Omarchy rewrites /etc/pacman.conf.' \
   "LINE='Include = /etc/pacman.d/stridelabs.conf'" \
   '[[ -r /etc/pacman.d/stridelabs.conf ]] || exit 0' \
-  'grep -qxF "$LINE" /etc/pacman.conf || echo "$LINE" | sudo tee -a /etc/pacman.conf >/dev/null' \
+  'grep -qxF "$LINE" /etc/pacman.conf || printf "\n%s\n" "$LINE" | sudo tee -a /etc/pacman.conf >/dev/null' \
   > ~/.config/omarchy/hooks/pre-refresh-pacman.d/stridelabs
 ```
 
 Omarchy clears its cached `sudo` credentials before running hooks, so the hook
 asks for your password when it re-adds the line. Without the hook, run the
-`grep … || echo …` lines from the setup block again after every channel change.
+`grep … || printf …` lines from the setup block again after every channel change.
 
 ### Install on Arch Linux
 
