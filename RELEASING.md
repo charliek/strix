@@ -108,7 +108,7 @@ ruleset/bypass wiring is required there.
 | `update-version.sh` not found | Convention not adopted | Run `/release-workflows:setup` |
 | Tag pushed, `version-check` fails | Tagged a commit that didn't run `update-version.sh` | Re-bump locally + cut a fresh patch tag (don't move an existing tag) |
 | `homebrew`/`apt-dispatch` warned + skipped | `RELEASE_BOT_APP_ID` unset | Set the App secrets; re-run the release jobs |
-| pacman repo doesn't show the new version | apt-charliek's `publish-arch` job failed. It stops if *any* non-optional package's assets can't be fetched, not just strix's | Check the apt-charliek run. If another package's assets failed to fetch with a transient error, re-run the failed job |
+| pacman repo doesn't show the new version | `apt-dispatch` was skipped, so no publish ran (see the row above); or apt-charliek's `publish-arch` job failed. It stops if *any* non-optional package's assets can't be fetched, not just strix's | Check that `apt-dispatch` actually fired, then check the apt-charliek run. If another package's assets failed to fetch with a transient error, re-run the failed job |
 | apt repo doesn't show the new version | `strix` missing from apt-charliek `packages.yaml`, or the dispatch didn't fire | Confirm the `strix` entry exists and re-run the `apt-dispatch` job |
 
 ## Adopting the convention (for new contributors)

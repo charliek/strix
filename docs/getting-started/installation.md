@@ -46,17 +46,19 @@ Add the repository once. This step is the same on Omarchy and plain Arch:
 curl -fsSL https://pkgs.stridelabs.ai/pubkey.asc | sudo pacman-key --add -
 FPR=$(curl -fsSL https://pkgs.stridelabs.ai/pubkey.asc | gpg --show-keys --with-colons | awk -F: '/^fpr:/ { print $10; exit }')
 sudo pacman-key --lsign-key "$FPR"
-sudo tee -a /etc/pacman.conf >/dev/null <<'EOF'
-
-[stridelabs]
-Server = https://pkgs.stridelabs.ai/arch/$arch
-EOF
-sudo pacman -Sy
+printf '[stridelabs]\nServer = https://pkgs.stridelabs.ai/arch/$arch\n' | \
+  sudo tee /etc/pacman.d/stridelabs.conf >/dev/null
+grep -qxF 'Include = /etc/pacman.d/stridelabs.conf' /etc/pacman.conf || \
+  echo 'Include = /etc/pacman.d/stridelabs.conf' | sudo tee -a /etc/pacman.conf >/dev/null
+sudo pacman -Syu
 ```
 
 `pacman-key --lsign-key` trusts the repository's key on this machine only. The
-quoted `'EOF'` keeps `$arch` literal so pacman fills it in. Run the `tee` block
-only once, because a second run adds a duplicate `[stridelabs]` section.
+repository section lives in its own file, `/etc/pacman.d/stridelabs.conf`, and
+`pacman.conf` gets a single `Include` line, so running the block again changes
+nothing. `-Syu` upgrades the whole system along with the refresh. Arch doesn't
+support refreshing the package list (`-Sy`) and then installing on top of
+packages that weren't upgraded.
 
 ### Install on Omarchy
 
@@ -65,6 +67,27 @@ omarchy pkg add strix
 ```
 
 `omarchy update` then upgrades strix along with the rest of the system.
+
+**Keep the repository across channel changes.** Switching Omarchy channels, or
+running `omarchy refresh pacman`, replaces `/etc/pacman.conf` with Omarchy's
+template. That drops the `Include` line, and strix stops getting updates without
+any error. Omarchy runs `pre-refresh-pacman` hooks right after it rewrites the
+file, so add one that puts the line back:
+
+```bash
+mkdir -p ~/.config/omarchy/hooks/pre-refresh-pacman.d
+printf '%s\n' \
+  '#!/bin/bash' \
+  '# Re-add the stridelabs repository after Omarchy rewrites /etc/pacman.conf.' \
+  "LINE='Include = /etc/pacman.d/stridelabs.conf'" \
+  '[[ -r /etc/pacman.d/stridelabs.conf ]] || exit 0' \
+  'grep -qxF "$LINE" /etc/pacman.conf || echo "$LINE" | sudo tee -a /etc/pacman.conf >/dev/null' \
+  > ~/.config/omarchy/hooks/pre-refresh-pacman.d/stridelabs
+```
+
+Omarchy clears its cached `sudo` credentials before running hooks, so the hook
+asks for your password when it re-adds the line. Without the hook, run the
+`grep … || echo …` lines from the setup block again after every channel change.
 
 ### Install on Arch Linux
 
