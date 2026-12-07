@@ -62,8 +62,7 @@ full system upgrade, because Arch doesn't support refreshing the package list
 ### Install on Omarchy
 
 ```bash
-omarchy update
-omarchy pkg add strix
+omarchy update && omarchy pkg add strix
 ```
 
 `omarchy update` picks up the new repository and upgrades the system. Use it
