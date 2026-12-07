@@ -29,9 +29,9 @@ ratatui = "0.30.2"
 unicode-width = "0.2"
 
 # Git (pure-Rust reads; mutations shell out to `git`, see src/git/ops.rs)
-gix = { version = "0.84.0", default-features = false, features = [
+gix = { version = "0.91.0", default-features = false, features = [
     "sha1",
-    "max-performance-safe",
+    "max-performance",
     "status",
     "revision",
 ] }
