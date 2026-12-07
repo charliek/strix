@@ -52,6 +52,17 @@ echo 'deb [signed-by=/etc/apt/keyrings/apt-charliek.gpg] https://apt.stridelabs.
 sudo apt update && sudo apt install strix
 ```
 
+### Omarchy / Arch Linux (pacman)
+
+Add the signed `stridelabs` repository once (see the
+[installation guide](docs/getting-started/installation.md#omarchy-and-arch-linux-pacman)),
+then:
+
+```bash
+omarchy pkg add strix     # Omarchy
+sudo pacman -S strix      # plain Arch
+```
+
 Direct `.deb` downloads and building from source are in the
 [installation guide](docs/getting-started/installation.md). strix shells out to
 `git`, so it needs `git` on your `PATH`.

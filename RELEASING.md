@@ -27,13 +27,16 @@ That's it. Everything else is automatic.
    - **create-release** — extracts this version's `CHANGELOG.md` section → `gh release create`
    - **build** (matrix, native runners) — `cargo build` + tarball for each of
      `darwin/amd64`, `darwin/arm64`, `linux/amd64`, `linux/arm64`; `cargo deb`
-     for the two linux targets; uploads `strix_<os>_<arch>.tar.gz` and
-     `strix_<version>_<arch>.deb` to the Release
+     and an Arch package (`nfpm`, `packaging/nfpm-arch.yaml`) for the two linux
+     targets; uploads `strix_<os>_<arch>.tar.gz`, `strix_<version>_<arch>.deb`
+     and `strix-<version>-1-<x86_64|aarch64>.pkg.tar.zst` to the Release
    - **homebrew** — renders `scripts/release/strix.rb.tmpl` with the four tarball
      sha256s and pushes `Formula/strix.rb` to `charliek/homebrew-tap`
    - **apt-dispatch** — fires a `repository_dispatch` (`event_type=publish`,
      `package=strix`) at `charliek/apt-charliek`, which collects the new `.deb`s
-     and republishes its apt index
+     and `.pkg.tar.zst`s and republishes both the apt index
+     (`apt.stridelabs.ai`) and the `stridelabs` pacman repository
+     (`pkgs.stridelabs.ai`)
 
 The maintainer runs step 1; everything else is automated.
 
@@ -105,6 +108,7 @@ ruleset/bypass wiring is required there.
 | `update-version.sh` not found | Convention not adopted | Run `/release-workflows:setup` |
 | Tag pushed, `version-check` fails | Tagged a commit that didn't run `update-version.sh` | Re-bump locally + cut a fresh patch tag (don't move an existing tag) |
 | `homebrew`/`apt-dispatch` warned + skipped | `RELEASE_BOT_APP_ID` unset | Set the App secrets; re-run the release jobs |
+| pacman repo doesn't show the new version | apt-charliek's `publish-arch` job failed. It stops if *any* non-optional package's assets can't be fetched, not just strix's | Check the apt-charliek run. If another package's assets failed to fetch with a transient error, re-run the failed job |
 | apt repo doesn't show the new version | `strix` missing from apt-charliek `packages.yaml`, or the dispatch didn't fire | Confirm the `strix` entry exists and re-run the `apt-dispatch` job |
 
 ## Adopting the convention (for new contributors)
