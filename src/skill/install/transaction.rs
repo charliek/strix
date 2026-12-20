@@ -38,7 +38,12 @@ struct Swap<'a> {
     parent: OwnedFd,
     skills: OwnedFd,
     temp: String,
-    published: bool,
+    published: Option<(u64, u64)>,
+}
+
+fn identity(parent: &OwnedFd, name: &str) -> Result<(u64, u64)> {
+    let entry = statat(parent, name, AtFlags::SYMLINK_NOFOLLOW)?;
+    Ok((entry.st_dev as u64, entry.st_ino as u64))
 }
 
 impl<'a> Swap<'a> {
@@ -61,7 +66,7 @@ impl<'a> Swap<'a> {
             parent,
             skills,
             temp,
-            published: false,
+            published: None,
         };
         if let Some(target) = target {
             symlinkat(target, &swap.parent, &swap.temp)?;
@@ -99,12 +104,12 @@ impl<'a> Swap<'a> {
     // Exchange makes the old entry the backup in the very same operation.
     // For a fresh install NOREPLACE protects anything created since preflight.
     fn publish(&mut self) -> Result<()> {
+        let staged = identity(&self.parent, &self.temp)?;
         renameat_with(&self.parent, &self.temp, &self.skills, NAME, self.flags())?;
-        self.published = true;
+        self.published = Some(staged);
         if let Some(previous) = &self.dest.previous {
-            let old = statat(&self.parent, &self.temp, AtFlags::SYMLINK_NOFOLLOW)?;
             ensure!(
-                old.st_dev as u64 == previous.dev() && old.st_ino as u64 == previous.ino(),
+                identity(&self.parent, &self.temp)? == (previous.dev(), previous.ino()),
                 "destination changed during install"
             );
         }
@@ -112,15 +117,19 @@ impl<'a> Swap<'a> {
     }
 
     fn rollback(&mut self) -> Result<()> {
-        if self.published {
+        if let Some(staged) = self.published {
+            ensure!(
+                identity(&self.skills, NAME)? == staged,
+                "destination changed after install"
+            );
             renameat_with(&self.skills, NAME, &self.parent, &self.temp, self.flags())?;
-            self.published = false;
+            self.published = None;
         }
         Ok(())
     }
 
     fn cleanup(&self) -> Result<()> {
-        if !self.published || self.dest.previous.is_some() {
+        if self.published.is_none() || self.dest.previous.is_some() {
             remove(&self.parent, self.temp.as_ref(), 0)
                 .with_context(|| format!("cleaning up {}", self.temp_path().display()))?;
         }
@@ -254,10 +263,12 @@ mod tests {
         let canon = Destination::new(home.path(), ".agents", false)?;
         let result = apply(&[(&canon, None)], || {
             fs::rename(&path, home.path().join("moved"))?;
-            anyhow::bail!("destination disappeared")
+            fs::write(&path, "concurrent edit")?;
+            anyhow::bail!("destination changed")
         });
         let message = format!("{:#}", result.unwrap_err());
         assert!(message.contains("rollback failed"));
+        assert_eq!(fs::read_to_string(&path)?, "concurrent edit");
         let backup = fs::read_dir(parent)?
             .map(|e| e.unwrap().path())
             .find(|p| p.is_file())
