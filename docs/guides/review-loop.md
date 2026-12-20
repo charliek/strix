@@ -86,18 +86,24 @@ guess, ask if unclear.
 
 ### Installing the skill
 
-The bundled `strix-review` skill teaches an agent the contract below. Three
-routes:
+The bundled `strix-review` skill teaches an agent the contract below. Choose
+one way to manage each copy and make sure `strix` is on your agent’s PATH.
 
 | Route | Command |
 |-------|---------|
+| Installed strix binary | `strix skill install` for your user or `strix skill install --project` in the project directory |
 | [skills.sh](https://skills.sh) — Claude Code, GitHub Copilot, OpenCode, and many other agents | `npx skills add charliek/strix` |
 | Claude Code native plugin | `/plugin marketplace add charliek/strix`, then `/plugin install strix@strix` |
 | Any other agent | `strix skill path` writes the skill file to disk and prints its absolute path — point the agent at it |
 
-`strix skill path` rewrites the file on every invocation, so it always
-matches the installed binary — see
-[`strix skill`](../reference/cli.md#strix-skill).
+After upgrading strix, rerun `strix skill install` with your original scope
+and Claude options. The CLI refreshes only its own managed copy by default.
+Use the original installer to update a skills.sh or plugin installation.
+
+The user install creates a Claude Code link. If you already use the plugin,
+use `--no-claude` to skip that link. This leaves existing links alone.
+Project installs need `--claude` to create the link. See the
+[CLI reference](../reference/cli.md#strix-skill) for paths and replacement rules.
 
 ### What the skill teaches
 

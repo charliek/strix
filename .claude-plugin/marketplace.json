@@ -1,6 +1,6 @@
 {
   "name": "strix",
-  "description": "strix skill for the agent review loop: address inline review comments a human left on a strix diff.",
+  "description": "Install the strix-review skill for reviewing branches and uncommitted changes with strix.",
   "owner": {
     "name": "Charlie Knudsen",
     "url": "https://github.com/charliek"
@@ -9,7 +9,7 @@
     {
       "name": "strix",
       "source": "./",
-      "description": "Address inline review comments left in a strix diff: read the inbox with strix comment list, fix, commit, then rm."
+      "description": "Address inline strix review comments on branch diffs and uncommitted changes."
     }
   ]
 }

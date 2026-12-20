@@ -1,9 +1,12 @@
 ---
 name: strix-review
-description: "Use when a human has left inline review comments on a strix diff and you need to act on them — e.g. the user says they left review comments or notes in strix, asks you to \"address my review comments\", \"check strix comments\", or \"go through the strix review\", or the request mentions the `strix comment` CLI or a strix review loop. This skill teaches the branch-scoped inbox contract: read the notes with `strix comment list --json`, fix each one, commit, then remove it with `strix comment rm <id>` to signal completion. Do NOT use it for operating the strix TUI itself (staging changes, viewing diffs, keybindings), for general git or GitHub PR review that does not involve strix comments, or for unrelated meanings of \"strix\"."
+description: "Use when a human asks you to check or address inline review comments in strix, on a branch diff or uncommitted changes. Read the branch inbox with strix comment list --json. Commit range fixes before removing their notes. Worktree notes clear automatically on commit. Skip general GitHub reviews and questions about using the strix TUI."
 ---
 
 # strix review comments
+
+Requires `strix` on PATH. If you installed this skill with `strix skill install`,
+rerun that command with the same scope and Claude flags after upgrading strix.
 
 A human left you inline comments in strix — either on a reviewed branch
 (`strix diff <base>`) or directly on **uncommitted code** in bare `strix`.

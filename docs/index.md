@@ -33,10 +33,9 @@ intentionally doesn't do.
 - **Inline comments**, on uncommitted work *or* a review session: multi-line
   boxes you add/edit with `c` or a double-click, delete with `X` or `[x]`; an
   agent reads and clears them via `strix comment list|add|rm|clear --json`
-- **Agent skill** (`strix-review`): installable via skills.sh or as a Claude
-  Code plugin, or materialized anywhere with `strix skill path` — teaches
-  both the committed-range and the pre-commit working-tree
-  [review loop](guides/review-loop.md)
+- **Agent skill** (`strix-review`) teaches the [review loop](guides/review-loop.md)
+  for branches and uncommitted changes. Install with `strix skill install`,
+  skills.sh or the Claude Code plugin.
 - Light, dark, and popular preset themes (Catppuccin, Tokyo Night, Gruvbox),
   cyclable at runtime with `t` and persisted
 - Toggleable line numbers (`n`)

@@ -217,3 +217,23 @@ fn parses_skill_path_json_flag() {
         other => panic!("expected Skill(Path) with json, got {other:?}"),
     }
 }
+
+#[test]
+fn marketplace_ships_the_same_skill_and_version() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let marketplace: Value =
+        serde_json::from_str(include_str!("../.claude-plugin/marketplace.json")).unwrap();
+    let plugin: Value =
+        serde_json::from_str(include_str!("../.claude-plugin/plugin.json")).unwrap();
+    let entry = &marketplace["plugins"][0];
+    assert_eq!(marketplace["name"], "strix");
+    assert_eq!(entry["name"], "strix");
+    assert_eq!(plugin["name"], entry["name"]);
+    assert_eq!(plugin["version"], env!("CARGO_PKG_VERSION"));
+    let skill = root
+        .join(entry["source"].as_str().unwrap())
+        .join("skills/strix-review");
+    assert_eq!(skill.join("SKILL.md"), repo_skill());
+    // Keep include_str! honest if the skill gains references or other assets.
+    assert_eq!(std::fs::read_dir(skill).unwrap().count(), 1);
+}

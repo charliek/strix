@@ -16,7 +16,7 @@ That's it. Everything else is automatic.
    - Asks/confirms version
    - Drafts a CHANGELOG entry from `git log v<previous>..HEAD`, commits as
      `docs(changelog): vX.Y.Z entry`
-   - Runs `scripts/release/update-version.sh X.Y.Z` → bumps `Cargo.toml` + `Cargo.lock`
+   - Runs `scripts/release/update-version.sh X.Y.Z` → bumps `Cargo.toml`, `Cargo.lock` and the Claude plugin manifest
    - Commits as `chore(version): bump to X.Y.Z`
    - Tags `vX.Y.Z` (annotated) on the version commit
    - `git push --follow-tags` (admin bypasses the ruleset's `ci-success` rule)
@@ -48,6 +48,8 @@ The maintainer runs step 1; everything else is automated.
   crate, not a workspace)
 - `Cargo.lock` — regenerated via `cargo update --workspace --offline` so the
   `strix` entry matches
+- `.claude-plugin/plugin.json` — the plugin version tracks the CLI so that
+  Claude Code can pick up skill updates. The bump script requires `jq`.
 
 NOT bumped:
 
