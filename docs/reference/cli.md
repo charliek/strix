@@ -4,6 +4,7 @@
 strix [OPTIONS] [PATH]
 strix diff [RANGE] [PATH]
 strix comment [PATH] <list|add|rm|clear|gc>
+strix skill install [--project] [--claude | --no-claude] [--force] [--json]
 strix skill path [--json]
 ```
 
@@ -263,12 +264,62 @@ itself stays parseable and self-consistent either way.
 ## `strix skill`
 
 ```text
+strix skill install [--project] [--claude | --no-claude] [--force] [--json]
 strix skill path [--json]
 ```
 
-Manages the bundled `strix-review` agent skill — the document that teaches an
-agent the review-comment loop (see the
-[review loop guide](../guides/review-loop.md)). One action so far: `path`.
+Run `strix skill` for help. Both actions work without a git repository and
+ship the same `strix-review` skill described in the
+[review loop guide](../guides/review-loop.md).
+
+### `install`
+
+Install or refresh the copy bundled with your Linux or macOS binary.
+**After upgrading strix, rerun the same command** with your chosen scope
+and Claude flags. Installation works offline.
+
+```bash
+strix skill install                   # user copy and Claude link
+strix skill install --no-claude       # user copy only
+strix skill install --project         # current directory only
+strix skill install --project --claude --json
+```
+
+| Option | Effect |
+|---|---|
+| Default | Write `~/.agents/skills/strix-review/SKILL.md` and link `~/.claude/skills/strix-review` to its directory with a relative symlink. |
+| `--project` | Use `./.agents/skills/strix-review/` in the current directory. Skip the Claude link by default. |
+| `--claude` | Also create `./.claude/skills/strix-review` in project scope. Already on by default in user scope. |
+| `--no-claude` | Leave Claude skills untouched. Use this with the `strix@strix` plugin. Incompatible with `--claude`. |
+| `--force` | Replace an unmanaged directory **including its contents**, file or foreign symlink at either selected destination. A replaced symlink's target is left alone. |
+| `--json` | Print one result or error object on stdout. |
+
+The `.strix-managed` marker identifies a CLI-managed copy. Refreshing it
+overwrites local edits to its `SKILL.md`. Extra files, an unmarked copy
+(including one installed by skills.sh) or a foreign link require `--force`.
+Back up anything you want to keep before switching installers. User installs
+support symlinked dotfiles directories. Project installs reject symlinked
+parents. Overlapping destinations are refused even with `--force`.
+
+If the Claude plugin is enabled, a user install with the link may show
+both `/strix-review` and `/strix:strix-review`. Remove the per-skill link
+and use `--no-claude` on future installs, or uninstall the plugin.
+
+#### Results and exit codes
+
+| JSON field | Meaning |
+|---|---|
+| `skill`, `version` | `strix-review` and the version of the binary that supplied it. |
+| `scope` | `user` or `project`. |
+| `status` | `installed` for a fresh install, `updated` for a refresh or link repair, `unchanged` when no write was needed. |
+| `dir`, `files` | Absolute skill directory and relative content paths, currently `["SKILL.md"]`. |
+| `link`, `target` | Absolute Claude link path and relative symlink target. Both are omitted when the link is skipped. |
+| `note` | Optional advisory about an enabled Claude plugin. |
+
+Success and help exit with `0`. An installation failure exits with `1`.
+Invalid arguments or an unknown skill command exit with `2`. With `--json`,
+installation errors have the form `{"error":{"kind":"install","message":"…"}}`.
+Usage errors use `"kind":"usage"`. Without JSON, errors go to stderr.
 
 ### `path`
 
@@ -290,9 +341,8 @@ copy.
 | `$STRIX_DATA_DIR` set to a non-empty value | that value; a relative path is resolved against the current directory, so the printed path is always absolute |
 | otherwise | the platform data directory — `~/Library/Application Support` on macOS, `$XDG_DATA_HOME` (default `~/.local/share`) on Linux |
 
-An empty `$STRIX_DATA_DIR` counts as unset. Unlike the other subcommands,
-`strix skill` takes no `[PATH]` and never touches a repository — it works
-from any directory, inside a checkout or not.
+An empty `$STRIX_DATA_DIR` counts as unset. This override affects only
+`path`. Exporting the file leaves any `skill install` copy untouched.
 
 With `--json`, stdout is `{"path": "…"}` instead of the bare path.
 

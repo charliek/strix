@@ -68,17 +68,19 @@ pub enum Command {
 
     /// Manage the bundled agent skill (`strix-review`).
     ///
-    /// Repo-independent: it materializes a file under the user's data directory,
-    /// so it takes no `[PATH]` and works from anywhere.
+    /// Run `strix skill install` to install or refresh the skill for your agents.
+    /// Neither action requires a git repository.
     Skill {
         #[command(subcommand)]
-        action: SkillAction,
+        action: Option<SkillAction>,
     },
 }
 
 /// A `strix skill` action.
 #[derive(Debug, Subcommand)]
 pub enum SkillAction {
+    /// Install or refresh strix-review in ~/.agents/skills and link it into ~/.claude/skills.
+    Install(InstallArgs),
     /// Write the bundled `strix-review` skill to the data directory and print
     /// its absolute path (overwritten each run, so it tracks this binary).
     ///
@@ -91,6 +93,25 @@ pub enum SkillAction {
         #[arg(long)]
         json: bool,
     },
+}
+
+#[derive(Debug, clap::Args)]
+pub struct InstallArgs {
+    /// Install in the current directory instead of your home directory.
+    #[arg(long)]
+    pub project: bool,
+    /// Create the Claude Code symlink (default for user installs).
+    #[arg(long, conflicts_with = "no_claude")]
+    pub claude: bool,
+    /// Leave Claude Code skills alone (use this with the strix plugin).
+    #[arg(long)]
+    pub no_claude: bool,
+    /// Replace unmanaged directories, files or foreign symlinks at either destination.
+    #[arg(long)]
+    pub force: bool,
+    /// Print one JSON result or error on stdout.
+    #[arg(long)]
+    pub json: bool,
 }
 
 /// Which review surface a `strix comment` action targets (plan §3.3).

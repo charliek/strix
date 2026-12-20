@@ -102,19 +102,28 @@ resolved comments vanish from your open review as it works. Or skip the
 branch entirely and comment straight on **uncommitted work** in bare `strix`
 — the agent's fix just needs to land in a commit (or an explicit `rm`), no
 separate removal step required. The bundled `strix-review` skill teaches an
-agent both loops. Install it via [skills.sh](https://skills.sh), which
-targets Claude Code, GitHub Copilot, OpenCode, and many other agents:
+agent both loops. Install it from your strix binary and rerun the same
+command after each upgrade to refresh it.
 
 ```bash
-npx skills add charliek/strix
+strix skill install
 ```
 
-For Claude Code, a native plugin is also available:
+This writes `~/.agents/skills/strix-review/` and creates a relative symlink
+at `~/.claude/skills/strix-review`. Use `--project` for a copy in the
+current directory, adding `--claude` if you want the project link too.
 
-```
+You can also install the same skill from the repository with
+[skills.sh](https://skills.sh) using `npx skills add charliek/strix`. Choose
+one installer per destination. For the native Claude Code plugin, run
+
+```text
 /plugin marketplace add charliek/strix
 /plugin install strix@strix
 ```
+
+If you use the plugin alongside the CLI installer, run
+`strix skill install --no-claude` to avoid adding a duplicate Claude entry.
 
 Any other agent can be pointed at the skill file directly: `strix skill path`
 writes the bundled skill to disk and prints its absolute path. See the

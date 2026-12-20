@@ -1,7 +1,7 @@
 {
   "name": "strix",
-  "version": "0.0.2",
-  "description": "Address inline review comments left in a strix diff: read the inbox with strix comment list, fix, commit, then rm.",
+  "version": "0.1.1",
+  "description": "Address inline strix review comments on branch diffs and uncommitted changes.",
   "author": {
     "name": "Charlie Knudsen",
     "url": "https://github.com/charliek"

@@ -2,8 +2,7 @@
 # Bump strix's release version.
 #
 # strix is a single-crate package: the canonical version is `[package].version`
-# in the root `Cargo.toml`. This script bumps that field and regenerates
-# `Cargo.lock` so the `strix` lockfile entry matches.
+# in the root `Cargo.toml`. Keep the lockfile and Claude plugin in sync.
 #
 # The sed pattern allows variable whitespace around the `=`, so it matches both
 # vanilla cargo output (`version = "0.1.0"`) and hand-aligned column layouts. It
@@ -69,4 +68,13 @@ if ! grep -q "^version = \"$V\"" Cargo.lock; then
   exit 1
 fi
 
-echo "Bumped Cargo.toml + Cargo.lock to $V"
+# 5. Claude uses the manifest version to identify plugin updates.
+plugin=".claude-plugin/plugin.json"
+tmp="$(mktemp "${plugin}.XXXXXX")"
+trap 'rm -f "$tmp"' EXIT
+jq -e --arg v "$V" '.version = $v' "$plugin" > "$tmp"
+jq -e --arg v "$V" '.version == $v' "$tmp" >/dev/null
+chmod 644 "$tmp"
+mv "$tmp" "$plugin"
+
+echo "Bumped Cargo.toml, Cargo.lock and $plugin to $V"

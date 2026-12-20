@@ -53,7 +53,7 @@ fallbacks still work either way.
 | `keys`        | The configurable keymap: `Action`, default chords, `[keys]` overrides; dispatch itself lives in `App::on_key`/`App::on_mouse`. |
 | `comments`    | Comment model (worktree + range scopes), JSON store I/O, and the pure re-anchor/sweep engines (see [comments store](#comments-store)). |
 | `comments_cli`| `strix comment list\|add\|rm\|clear\|gc --scope …` — the agent-facing CLI over the same store, sharing the worktree sweep engine with the TUI. |
-| `skill`       | `strix skill path` — materializes the bundled `strix-review` skill (see [skill distribution](#skill-distribution)). |
+| `skill`       | `strix skill install` and `strix skill path` distribute the bundled `strix-review` skill (see [skill distribution](#skill-distribution)). |
 
 ## Git layer
 
@@ -175,16 +175,18 @@ session refreshes itself forever.
 
 ### Skill distribution
 
-The `strix-review` agent skill lives in the repo at
-`skills/strix-review/SKILL.md` — the single source of truth, from which
-skills.sh and the Claude Code plugin manifests (`.claude-plugin/`) install
-directly — and is *also* embedded into the binary at compile time
-(`include_str!` in `src/skill.rs`). `strix skill path` materializes that
-embedded copy on demand under the user's data directory and prints the
-absolute path, overwriting on every invocation so the on-disk file can never
-drift from the binary that ships it. This is what lets any agent, plugin
-system or not, be pointed at a current copy of the skill with one command —
-see [`strix skill`](cli.md#strix-skill).
+The CLI embeds `skills/strix-review/SKILL.md` with `include_str!` in
+`src/skill.rs`. The same file supplies skills.sh and the Claude Code plugin.
+[`strix skill path`](cli.md#strix-skill) exports a fresh copy to the data
+directory. `strix skill install` manages a separate copy for agent discovery.
+
+The installer checks parent paths, ownership and overlap before writing.
+It stages changes beside each physical `skills/` directory, using open
+directory handles to avoid following project symlinks. On Linux and macOS
+it atomically exchanges each existing entry with its replacement, keeping
+the old entry as a backup. It verifies the Claude link before deleting
+backups. If a swap or verification fails, it restores the changed entries
+in reverse order and reports the backup path if restoration fails.
 
 ## Diff model
 
