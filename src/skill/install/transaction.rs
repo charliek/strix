@@ -122,9 +122,20 @@ impl<'a> Swap<'a> {
                 identity(&self.skills, NAME)? == staged,
                 "destination changed after install"
             );
-            renameat_with(&self.skills, NAME, &self.parent, &self.temp, self.flags())?;
-            self.published = None;
+            self.move_back(staged)?;
         }
+        Ok(())
+    }
+
+    fn move_back(&mut self, staged: (u64, u64)) -> Result<()> {
+        renameat_with(&self.skills, NAME, &self.parent, &self.temp, self.flags())?;
+        // A concurrent writer can replace NAME between the check and rename.
+        // Leave that entry at the reported recovery path instead of deleting it.
+        ensure!(
+            identity(&self.parent, &self.temp)? == staged,
+            "destination changed during rollback"
+        );
+        self.published = None;
         Ok(())
     }
 
@@ -248,6 +259,32 @@ mod tests {
                 } else {
                     assert!(path.symlink_metadata().is_err());
                 }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn replacement_between_rollback_check_and_rename_survives() -> Result<()> {
+        for existing in [false, true] {
+            let home = tempdir()?;
+            let path = home.path().join(".agents/skills").join(NAME);
+            if existing {
+                fs::create_dir_all(path.parent().unwrap())?;
+                fs::write(&path, "original")?;
+            }
+            let canon = Destination::new(home.path(), ".agents", false)?;
+            let mut swap = Swap::stage(&canon, None)?;
+            swap.publish()?;
+            let checked = identity(&swap.skills, NAME)?;
+            fs::rename(&path, home.path().join("moved"))?;
+            fs::write(&path, "concurrent edit")?;
+
+            let error = swap.move_back(checked).unwrap_err();
+            assert!(error.to_string().contains("changed during rollback"));
+            assert_eq!(fs::read_to_string(swap.temp_path())?, "concurrent edit");
+            if existing {
+                assert_eq!(fs::read_to_string(&path)?, "original");
             }
         }
         Ok(())
