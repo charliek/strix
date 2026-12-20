@@ -200,7 +200,7 @@ fn parses_skill_path_subcommand() {
     let cli = Cli::try_parse(&["strix", "skill", "path"]).expect("parse skill path");
     match cli.command {
         Some(CliCommand::Skill {
-            action: SkillAction::Path { json },
+            action: Some(SkillAction::Path { json }),
         }) => assert!(!json, "json defaults off"),
         other => panic!("expected Skill(Path), got {other:?}"),
     }
@@ -212,7 +212,7 @@ fn parses_skill_path_json_flag() {
         Cli::try_parse(&["strix", "skill", "path", "--json"]).expect("parse skill path --json");
     match cli.command {
         Some(CliCommand::Skill {
-            action: SkillAction::Path { json },
+            action: Some(SkillAction::Path { json }),
         }) => assert!(json, "--json sets the flag"),
         other => panic!("expected Skill(Path) with json, got {other:?}"),
     }

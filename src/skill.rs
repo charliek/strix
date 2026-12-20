@@ -1,26 +1,80 @@
-//! `strix skill path` — materialize the bundled agent skill and print where it
-//! landed (plan §3.5). The skill (`skills/strix-review/SKILL.md`) teaches an
-//! agent the review-comment loop; agents (and their plugin loaders) find it on
-//! disk via this command.
+//! The binary, skills.sh and Claude plugin all ship the same review skill.
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod install;
 
 use std::path::PathBuf;
 
 use anyhow::{Context, Result};
+use clap::{error::ErrorKind, CommandFactory, Parser};
 use directories::BaseDirs;
 use serde_json::json;
 
 use crate::cli::SkillAction;
 use crate::config;
 
-/// The bundled skill, embedded from the in-repo file at build time — the single
-/// source of truth. `strix skill path` writes this exact copy to disk, so the
-/// materialized skill can never drift from the binary that ships it.
+const NAME: &str = "strix-review";
 const SKILL_MD: &str = include_str!("../skills/strix-review/SKILL.md");
 
-/// Dispatch a `strix skill` action.
-pub fn run(action: &SkillAction) -> Result<()> {
+// Let clap distinguish the subcommand from a path or option value, including
+// after global flags. Its default usage errors echo arbitrary command tokens.
+pub(crate) fn handle_usage_error(err: &clap::Error) {
+    let args: Vec<_> = std::env::args_os().collect();
+    let is_skill = args.iter().enumerate().skip(1).any(|(i, arg)| {
+        arg == "skill"
+            && matches!(
+                crate::cli::Cli::try_parse_from(&args[..=i]).map(|cli| cli.command),
+                Ok(Some(crate::cli::Command::Skill { .. }))
+            )
+    });
+    if !is_skill {
+        return;
+    }
+    let message = match err.kind() {
+        ErrorKind::InvalidSubcommand => "unknown skill command, expected install or path",
+        ErrorKind::ArgumentConflict
+            if args.iter().any(|a| a == "--claude") && args.iter().any(|a| a == "--no-claude") =>
+        {
+            "conflicting arguments, use only one of --claude or --no-claude"
+        }
+        _ => "invalid skill arguments, see 'strix skill --help'",
+    };
+    if args.iter().any(|arg| arg == "--json") {
+        println!(
+            "{}",
+            json!({"error": {"kind": "usage", "message": message}})
+        );
+    } else {
+        eprintln!("error: {message}");
+    }
+    std::process::exit(2)
+}
+
+pub fn run(action: Option<&SkillAction>) -> Result<()> {
     match action {
-        SkillAction::Path { json } => path(*json),
+        None => {
+            let mut cli = crate::cli::Cli::command();
+            cli.build();
+            cli.find_subcommand_mut("skill").unwrap().print_help()?;
+            Ok(())
+        }
+        Some(SkillAction::Path { json }) => path(*json),
+        Some(SkillAction::Install(args)) => {
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            let result = install::run(args);
+            #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+            let result: Result<()> = Err(anyhow::anyhow!("skill install requires Linux or macOS"));
+            if args.json {
+                if let Err(err) = result {
+                    println!(
+                        "{}",
+                        json!({"error": {"kind":"install","message":format!("{err:#}")}})
+                    );
+                    std::process::exit(1);
+                }
+            }
+            result
+        }
     }
 }
 
@@ -60,7 +114,7 @@ fn data_dir() -> Result<PathBuf> {
 /// copy is always refreshed to match this binary.
 fn path(json_out: bool) -> Result<()> {
     let base = data_dir()?;
-    let skill_dir = base.join("strix").join("skills").join("strix-review");
+    let skill_dir = base.join("strix").join("skills").join(NAME);
     let skill_path = skill_dir.join("SKILL.md");
 
     std::fs::create_dir_all(&skill_dir)
@@ -74,4 +128,18 @@ fn path(json_out: bool) -> Result<()> {
         println!("{}", skill_path.display());
     }
     Ok(())
+}
+
+#[test]
+fn embedded_skill_has_valid_frontmatter() {
+    let (metadata, body) = SKILL_MD
+        .strip_prefix("---\n")
+        .unwrap()
+        .split_once("\n---\n")
+        .unwrap();
+    let fields: serde_json::Value = yaml_serde::from_str(metadata).unwrap();
+    assert_eq!(fields["name"], NAME);
+    let description = fields["description"].as_str().unwrap().trim();
+    assert!((1..=1024).contains(&description.chars().count()));
+    assert!(!body.trim().is_empty());
 }

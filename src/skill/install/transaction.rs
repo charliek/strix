@@ -1,0 +1,269 @@
+//! All mutations use open directory handles. A project cannot redirect writes
+//! through a parent symlink substituted between preflight and publication.
+
+use std::ffi::OsStr;
+use std::fs::File;
+use std::io::Write;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+
+use anyhow::{ensure, Context, Result};
+use rustix::fd::OwnedFd;
+use rustix::fs::{
+    mkdirat, open, openat, renameat_with, statat, symlinkat, unlinkat, AtFlags, Dir, FileType,
+    Mode, OFlags, RenameFlags,
+};
+use rustix::io::Errno;
+
+use super::{Destination, FILES, NAME};
+
+const DIR: OFlags = OFlags::RDONLY
+    .union(OFlags::DIRECTORY)
+    .union(OFlags::NOFOLLOW)
+    .union(OFlags::CLOEXEC);
+
+fn directory(parent: &OwnedFd, name: &OsStr) -> Result<OwnedFd> {
+    match openat(parent, name, DIR, Mode::empty()) {
+        Err(Errno::NOENT) => {
+            mkdirat(parent, name, Mode::from_raw_mode(0o755))?;
+            Ok(openat(parent, name, DIR, Mode::empty())?)
+        }
+        result => Ok(result?),
+    }
+}
+
+struct Swap<'a> {
+    dest: &'a Destination,
+    parent: OwnedFd,
+    skills: OwnedFd,
+    temp: String,
+    published: bool,
+}
+
+impl<'a> Swap<'a> {
+    fn stage(dest: &'a Destination, target: Option<&Path>) -> Result<Self> {
+        let skills = dest.parent();
+        let root = skills
+            .parent()
+            .context("cannot stage above filesystem root")?;
+        let parent = match root.parent() {
+            Some(base) => directory(&open(base, DIR, Mode::empty())?, root.file_name().unwrap())?,
+            None => open(root, DIR, Mode::empty())?,
+        };
+        let skills = directory(&parent, skills.file_name().unwrap())?;
+        let temp = format!(
+            ".strix-install-{:016x}",
+            getrandom::u64().map_err(std::io::Error::other)?
+        );
+        let swap = Self {
+            dest,
+            parent,
+            skills,
+            temp,
+            published: false,
+        };
+        if let Some(target) = target {
+            symlinkat(target, &swap.parent, &swap.temp)?;
+        } else {
+            mkdirat(&swap.parent, &swap.temp, Mode::from_raw_mode(0o755))?;
+            if let Err(err) = swap.write_files() {
+                return Err(swap.cleanup_error(err));
+            }
+        }
+        Ok(swap)
+    }
+
+    fn write_files(&self) -> Result<()> {
+        let dir = openat(&self.parent, &self.temp, DIR, Mode::empty())?;
+        for (name, data) in FILES {
+            let flags = OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY | OFlags::CLOEXEC;
+            let mut file = File::from(openat(&dir, name, flags, Mode::from_raw_mode(0o644))?);
+            file.write_all(data.as_bytes())?;
+        }
+        Ok(())
+    }
+
+    fn temp_path(&self) -> PathBuf {
+        self.dest.parent().parent().unwrap().join(&self.temp)
+    }
+
+    fn flags(&self) -> RenameFlags {
+        if self.dest.previous.is_some() {
+            RenameFlags::EXCHANGE
+        } else {
+            RenameFlags::NOREPLACE
+        }
+    }
+
+    // Exchange makes the old entry the backup in the very same operation.
+    // For a fresh install NOREPLACE protects anything created since preflight.
+    fn publish(&mut self) -> Result<()> {
+        renameat_with(&self.parent, &self.temp, &self.skills, NAME, self.flags())?;
+        self.published = true;
+        if let Some(previous) = &self.dest.previous {
+            let old = statat(&self.parent, &self.temp, AtFlags::SYMLINK_NOFOLLOW)?;
+            ensure!(
+                old.st_dev as u64 == previous.dev() && old.st_ino as u64 == previous.ino(),
+                "destination changed during install"
+            );
+        }
+        Ok(())
+    }
+
+    fn rollback(&mut self) -> Result<()> {
+        if self.published {
+            renameat_with(&self.skills, NAME, &self.parent, &self.temp, self.flags())?;
+            self.published = false;
+        }
+        Ok(())
+    }
+
+    fn cleanup(&self) -> Result<()> {
+        if !self.published || self.dest.previous.is_some() {
+            remove(&self.parent, self.temp.as_ref(), 0)
+                .with_context(|| format!("cleaning up {}", self.temp_path().display()))?;
+        }
+        Ok(())
+    }
+
+    fn cleanup_error(&self, err: anyhow::Error) -> anyhow::Error {
+        match self.cleanup() {
+            Ok(()) => err,
+            Err(cleanup) => err.context(format!("{cleanup:#}")),
+        }
+    }
+}
+
+// A forced replacement may contain a tree of unrelated files or symlinks.
+// Descend only through real directories, bounding recursion on untrusted trees.
+fn remove(parent: &OwnedFd, name: &OsStr, depth: usize) -> Result<()> {
+    let entry = statat(parent, name, AtFlags::SYMLINK_NOFOLLOW)?;
+    if FileType::from_raw_mode(entry.st_mode) == FileType::Directory {
+        ensure!(depth < 256, "backup tree too deep");
+        let dir = openat(parent, name, DIR, Mode::empty())?;
+        for entry in Dir::read_from(&dir)? {
+            let entry = entry?;
+            let child = entry.file_name().to_bytes();
+            if child != b"." && child != b".." {
+                remove(&dir, OsStr::from_bytes(child), depth + 1)?;
+            }
+        }
+        unlinkat(parent, name, AtFlags::REMOVEDIR)?;
+    } else {
+        unlinkat(parent, name, AtFlags::empty())?;
+    }
+    Ok(())
+}
+
+pub(super) fn apply(
+    changes: &[(&Destination, Option<&Path>)],
+    verify: impl FnOnce() -> Result<()>,
+) -> Result<()> {
+    let mut swaps = Vec::new();
+    let result = (|| {
+        for &(dest, target) in changes {
+            swaps.push(
+                Swap::stage(dest, target)
+                    .with_context(|| format!("staging {}", dest.path.display()))?,
+            );
+        }
+        for swap in &mut swaps {
+            swap.publish()
+                .with_context(|| format!("installing {}", swap.dest.path.display()))?;
+        }
+        verify().context("verifying skill install")
+    })();
+
+    if let Err(mut err) = result {
+        for swap in swaps.iter_mut().rev() {
+            if let Err(rollback) = swap.rollback() {
+                err = err.context(format!(
+                    "rollback failed for {}: {rollback:#}, backup path {}",
+                    swap.dest.path.display(),
+                    swap.temp_path().display()
+                ));
+            } else {
+                err = swap.cleanup_error(err);
+            }
+        }
+        return Err(err);
+    }
+
+    let mut errors = Vec::new();
+    for swap in swaps {
+        if let Err(err) = swap.cleanup() {
+            errors.push(format!("{err:#}"));
+        }
+    }
+    ensure!(
+        errors.is_empty(),
+        "skill installed, cleanup failed: {}",
+        errors.join(", ")
+    );
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use tempfile::tempdir;
+
+    #[test]
+    fn verification_failure_rolls_back_both_destinations() -> Result<()> {
+        for existing in [false, true] {
+            let home = tempdir()?;
+            let entries = [".agents", ".claude"];
+            if existing {
+                for root in entries {
+                    let parent = home.path().join(root).join("skills");
+                    fs::create_dir_all(&parent)?;
+                    fs::write(parent.join(NAME), root)?;
+                }
+            }
+            let canon = Destination::new(home.path(), ".agents", false)?;
+            let link = Destination::new(home.path(), ".claude", false)?;
+            let result = apply(&[(&canon, None), (&link, Some(&canon.path))], || {
+                assert!(canon.path.join("SKILL.md").is_file());
+                assert!(link.path.is_symlink());
+                anyhow::bail!("injected verification failure")
+            });
+            assert!(format!("{:#}", result.unwrap_err()).contains("injected"));
+            for root in entries {
+                let parent = home.path().join(root);
+                assert_eq!(fs::read_dir(&parent)?.count(), 1);
+                let path = parent.join("skills").join(NAME);
+                if existing {
+                    assert_eq!(fs::read_to_string(path)?, root);
+                } else {
+                    assert!(path.symlink_metadata().is_err());
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn failed_restore_reports_and_preserves_backup() -> Result<()> {
+        let home = tempdir()?;
+        let parent = home.path().join(".agents");
+        fs::create_dir_all(parent.join("skills"))?;
+        let path = parent.join("skills").join(NAME);
+        fs::write(&path, "original")?;
+        let canon = Destination::new(home.path(), ".agents", false)?;
+        let result = apply(&[(&canon, None)], || {
+            fs::rename(&path, home.path().join("moved"))?;
+            anyhow::bail!("destination disappeared")
+        });
+        let message = format!("{:#}", result.unwrap_err());
+        assert!(message.contains("rollback failed"));
+        let backup = fs::read_dir(parent)?
+            .map(|e| e.unwrap().path())
+            .find(|p| p.is_file())
+            .unwrap();
+        assert!(message.contains(backup.canonicalize()?.to_str().unwrap()));
+        assert_eq!(fs::read_to_string(backup)?, "original");
+        Ok(())
+    }
+}

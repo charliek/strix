@@ -29,7 +29,16 @@ use clap::Parser;
 
 /// Parse CLI arguments and run strix.
 pub fn run() -> Result<()> {
-    let cli = cli::Cli::parse();
+    let cli = cli::Cli::try_parse_from(std::env::args_os()).unwrap_or_else(|err| {
+        if err.use_stderr() {
+            skill::handle_usage_error(&err);
+        }
+        err.exit()
+    });
+    if let Some(cli::Command::Skill { action }) = &cli.command {
+        return skill::run(action.as_ref());
+    }
+
     let _log_guard = logging::init();
 
     // `comment` is a CLI-only surface (no TUI): route it before any App
@@ -40,12 +49,6 @@ pub fn run() -> Result<()> {
             None => std::env::current_dir()?,
         };
         return comments_cli::run(&repo_path, action);
-    }
-
-    // `skill` is likewise CLI-only and repo-independent (it materializes a file
-    // under the data dir): route it before any App construction.
-    if let Some(cli::Command::Skill { action }) = &cli.command {
-        return skill::run(action);
     }
 
     let (path, range) = cli.target();

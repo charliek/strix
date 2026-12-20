@@ -65,7 +65,13 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tracing-appender = "0.2"
 
+[target.'cfg(unix)'.dependencies]
+# Pin install directories across renames and stage outside the discovery roots.
+rustix = { version = "1", features = ["fs"] }
+getrandom = { version = "0.4", features = ["std"] }
+
 [dev-dependencies]
+yaml_serde = "0.10"
 tempfile = "3"
 toml = "1.1"
 
