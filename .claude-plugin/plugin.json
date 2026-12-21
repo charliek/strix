@@ -1,6 +1,6 @@
 {
   "name": "strix",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Address inline strix review comments on branch diffs and uncommitted changes.",
   "author": {
     "name": "Charlie Knudsen",
@@ -9,5 +9,11 @@
   "homepage": "https://github.com/charliek/strix",
   "repository": "https://github.com/charliek/strix",
   "license": "MIT",
-  "keywords": ["strix", "skills", "git", "review", "diff"]
+  "keywords": [
+    "strix",
+    "skills",
+    "git",
+    "review",
+    "diff"
+  ]
 }
