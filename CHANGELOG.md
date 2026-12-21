@@ -8,6 +8,30 @@ Each release below is headed by a `## vX.Y.Z` entry added by
 `/release-workflows:release`; `release.yml` turns that section into the GitHub
 Release notes.
 
+## v0.1.2 — 2026-12-20
+
+Adds `strix skill install` following the shared cross-agent CLI skill
+convention, aligns the Claude plugin version with CLI releases, and includes
+security and Arch/Omarchy documentation updates. Merged via #44, #45, and #47.
+
+### Added
+- **Cross-agent skill installer (`strix skill install`)** (#47) — embeds
+  `skills/strix-review/SKILL.md` in the binary and installs/refreshes a single
+  managed copy under `~/.agents/skills/strix-review/` (`.strix-managed` marker)
+  with a per-skill relative symlink at `~/.claude/skills/strix-review`,
+  supporting `--no-claude`, `--project`, `--claude`, `--force`, and `--json`
+  with four-phase preflight, atomic swaps, rollback identity verification, and
+  Claude plugin overlap advisory (`strix skill path` remains supported).
+
+### Changed
+- **Release plugin alignment & docs** (#44, #47) — `scripts/release/update-version.sh`
+  now keeps `.claude-plugin/plugin.json` aligned with the CLI version; updated
+  CLI reference, review-loop guide, and Arch/Omarchy install instructions.
+
+### Fixed
+- **Security dependency update** (#45) — updated `serde_json` to address
+  security advisories.
+
 ## v0.1.1 — 2026-12-06
 
 A maintenance release: a security fix in a shipped dependency, a round of
