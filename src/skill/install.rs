@@ -1,6 +1,7 @@
 //! Inspect both destinations before creating any directories. Resolve parents
 //! physically for dotfiles layouts, but never resolve a leaf we may replace.
 
+pub(super) mod status;
 mod transaction;
 
 use std::fs::{self, File, Metadata};
@@ -18,12 +19,14 @@ use crate::cli::InstallArgs;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const MARKER: &str = ".strix-managed";
-const STAMP: &str = concat!(
-    "managed by strix skill install (",
-    env!("CARGO_PKG_VERSION"),
-    ")\n"
-);
-const FILES: [(&str, &str); 2] = [("SKILL.md", SKILL_MD), (MARKER, STAMP)];
+
+/// What an install writes.
+fn files() -> [(&'static str, String); 2] {
+    [
+        ("SKILL.md", SKILL_MD.to_owned()),
+        (MARKER, status::marker()),
+    ]
+}
 
 #[derive(Serialize)]
 struct Report {
@@ -41,13 +44,18 @@ struct Report {
     note: Option<String>,
 }
 
-pub(super) fn run(args: &InstallArgs) -> Result<()> {
-    let base = if args.project {
+fn install_root(project: bool) -> Result<PathBuf> {
+    let base = if project {
         std::env::current_dir().context("reading current directory")?
     } else {
         PathBuf::from(std::env::var_os("HOME").context("HOME is unset")?)
     };
     ensure!(base.is_absolute(), "expected an absolute install root");
+    Ok(base)
+}
+
+pub(super) fn run(args: &InstallArgs) -> Result<()> {
+    let base = install_root(args.project)?;
     let report = install(&base, args)?;
     if args.json {
         println!("{}", serde_json::to_string(&report)?);
@@ -152,11 +160,12 @@ impl Destination {
         if !meta.is_dir() {
             return self.unmanaged(force);
         }
+        let files = files();
         let mut marker = false;
         let mut current = 0;
         for entry in fs::read_dir(&self.physical)? {
             let entry = entry?;
-            let Some((name, expected)) = FILES.iter().find(|(name, _)| entry.file_name() == *name)
+            let Some((name, expected)) = files.iter().find(|(name, _)| entry.file_name() == *name)
             else {
                 return self.unmanaged(force);
             };
@@ -165,8 +174,7 @@ impl Destination {
             }
             let bytes = read_regular(&entry.path(), 4 << 20, false)?;
             if *name == MARKER {
-                marker = bytes.starts_with(b"managed by strix skill install (")
-                    && bytes.ends_with(b")\n");
+                marker = status::is_marker(&bytes);
             }
             if bytes == expected.as_bytes() {
                 current += 1;
@@ -175,7 +183,7 @@ impl Destination {
         if !marker {
             return self.unmanaged(force);
         }
-        Ok(current == FILES.len())
+        Ok(current == files.len())
     }
 }
 

@@ -36,6 +36,29 @@ fn install(home: &Path, flags: &[&str], code: i32) -> Value {
     result
 }
 
+/// `strix skill <verb> --json`, and its one entry in `skills`.
+fn skill(home: &Path, verb: &str, flags: &[&str]) -> (Value, Value) {
+    let args = [&["skill", verb, "--json"][..], flags].concat();
+    let out = run(home, &args);
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    let result: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(result["cli"], "strix");
+    assert_eq!(result["skills"].as_array().unwrap().len(), 1);
+    let entry = result["skills"][0].clone();
+    assert_eq!(entry["skill"], "strix-review");
+    (result, entry)
+}
+
+fn refuses_uninstall(home: &Path, flags: &[&str], why: &str) {
+    let args = [&["skill", "uninstall", "--json"][..], flags].concat();
+    let out = run(home, &args);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let result: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let message = result["error"]["message"].as_str().unwrap();
+    assert!(message.contains(why), "{message}");
+    no_temp(home);
+}
+
 fn no_temp(root: &Path) {
     for entry in fs::read_dir(root).unwrap() {
         let entry = entry.unwrap();
@@ -62,6 +85,8 @@ fn help_and_usage_errors_do_not_write_or_echo_tokens() {
         &["--theme", "dark", "skill", "SENSITIVE"],
         &["skill", "install", "--SENSITIVE"],
         &["skill", "install", "--claude", "--no-claude"],
+        &["skill", "status", "SENSITIVE"],
+        &["skill", "uninstall", "--SENSITIVE"],
     ] {
         let out = run(home, args);
         assert_eq!(out.status.code(), Some(2));
@@ -97,7 +122,8 @@ fn fresh_install_no_op_upgrade_and_link_repair() {
         "managed by strix skill install ({})\n",
         env!("CARGO_PKG_VERSION")
     );
-    assert_eq!(fs::read_to_string(&marker).unwrap(), stamp);
+    let written = fs::read_to_string(&marker).unwrap();
+    assert!(written.starts_with(&stamp), "{written}");
     let inode = skill.metadata().unwrap().ino();
     assert_eq!(install(home, &[], 0)["status"], "unchanged");
     assert_eq!(skill.metadata().unwrap().ino(), inode);
@@ -106,7 +132,8 @@ fn fresh_install_no_op_upgrade_and_link_repair() {
     assert_eq!(fs::read_to_string(&skill).unwrap(), SOURCE);
     fs::write(&marker, "managed by strix skill install (0.0.1)\n").unwrap();
     assert_eq!(install(home, &[], 0)["status"], "updated");
-    assert_eq!(fs::read_to_string(&marker).unwrap(), stamp);
+    let written = fs::read_to_string(&marker).unwrap();
+    assert!(written.starts_with(&stamp), "{written}");
     fs::remove_dir_all(&dir).unwrap();
     assert_eq!(install(home, &[], 0)["status"], "updated");
     assert!(link.join("SKILL.md").exists());
@@ -282,4 +309,155 @@ fn project_symlinks_and_non_directory_parents_fail_before_writing() {
         assert!(!home.join(LINK).is_symlink());
         no_temp(home);
     }
+}
+
+#[test]
+fn status_tells_edited_from_outdated() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    let states = |edited: Value, outdated: bool| {
+        let (_, entry) = skill(home, "status", &[]);
+        assert_eq!(entry["state"], "managed");
+        assert_eq!(
+            (&entry["edited"], &entry["outdated"]),
+            (&edited, &json!(outdated))
+        );
+        entry
+    };
+    let (report, entry) = skill(home, "status", &[]);
+    assert_eq!(entry["state"], "missing");
+    assert!(entry.get("edited").is_none() && entry.get("link").is_none());
+    assert_eq!(report["update"], json!(["strix", "skill", "install"]));
+    assert_eq!(report["remove"], json!(["strix", "skill", "uninstall"]));
+    assert!(!home.join(".agents").exists());
+
+    let installed = install(home, &[], 0);
+    let entry = states(json!(false), false);
+    assert_eq!(entry["dir"], installed["dir"]);
+    assert_eq!(entry["link"], installed["link"]);
+    assert_eq!(entry["installed_version"], installed["version"]);
+
+    let (file, marker) = (
+        home.join(CANON).join("SKILL.md"),
+        home.join(CANON).join(".strix-managed"),
+    );
+    let current = fs::read_to_string(&marker).unwrap();
+    assert!(current.ends_with(")\n"), "older versions check for this");
+    fs::write(&file, "mine").unwrap();
+    states(json!(true), false);
+    fs::remove_file(&file).unwrap();
+    states(json!(true), false);
+    fs::write(&file, SOURCE).unwrap();
+    fs::write(home.join(CANON).join("mine"), "").unwrap();
+    states(json!(true), false);
+    fs::remove_file(home.join(CANON).join("mine")).unwrap();
+
+    // Another version's files, as it wrote them.
+    fs::write(&file, "hello\n").unwrap();
+    let older = "managed by strix skill install (0.0.1)\nfiles sha256 (OLD)\n";
+    let sum = "472e8eba69af61eb574f580e643efccd44beb1f90896158228ee95e91e5b2497";
+    fs::write(&marker, older.replace("OLD", sum)).unwrap();
+    states(json!(false), true);
+
+    // Markers from before the fingerprint.
+    fs::write(&marker, "managed by strix skill install (0.0.1)\n").unwrap();
+    assert_eq!(states(Value::Null, true)["installed_version"], "0.0.1");
+    fs::write(&file, SOURCE).unwrap();
+    states(json!(false), false);
+
+    fs::remove_file(home.join(LINK)).unwrap();
+    let (report, entry) = skill(home, "status", &[]);
+    assert!(entry.get("link").is_none());
+    assert_eq!(report["update"][3], "--no-claude");
+    fs::remove_file(&marker).unwrap();
+    let (_, entry) = skill(home, "status", &[]);
+    assert_eq!(entry["state"], "unmanaged");
+    assert!(entry.get("edited").is_none());
+}
+
+#[test]
+fn project_status_and_uninstall_stay_in_the_project() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    install(home, &["--project", "--claude"], 0);
+    let (report, _) = skill(home, "status", &["--project"]);
+    assert_eq!(report["scope"], "project");
+    assert_eq!(
+        report["update"],
+        json!(["strix", "skill", "install", "--project", "--claude"])
+    );
+    assert_eq!(
+        report["remove"],
+        json!(["strix", "skill", "uninstall", "--project"])
+    );
+    let (_, gone) = skill(home, "uninstall", &["--project"]);
+    assert_eq!(gone["status"], "removed");
+    assert!(!home.join(CANON).exists());
+    assert!(home.join(LINK).symlink_metadata().is_err());
+
+    // Without the link, install never looks at .claude. Neither may these fail
+    // on it, nor follow it out of the project.
+    fs::remove_dir_all(home.join(".claude")).unwrap();
+    let outside = tempdir().unwrap();
+    fs::create_dir(outside.path().join("skills")).unwrap();
+    let theirs = outside.path().join("skills/strix-review");
+    symlink(home.join(CANON), &theirs).unwrap();
+    symlink(outside.path(), home.join(".claude")).unwrap();
+    install(home, &["--project"], 0);
+    let (_, entry) = skill(home, "status", &["--project"]);
+    assert_eq!(entry["state"], "managed");
+    assert!(entry.get("link").is_none());
+    skill(home, "uninstall", &["--project"]);
+    assert!(!home.join(CANON).exists() && theirs.is_symlink());
+}
+
+#[test]
+fn uninstall_removes_only_what_strix_wrote() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    let gone = |flags: &[&str], status: &str| {
+        let (_, entry) = skill(home, "uninstall", flags);
+        assert_eq!(entry["status"], status);
+        assert!(home.join(CANON).symlink_metadata().is_err());
+        no_temp(home);
+        entry
+    };
+    gone(&[], "absent");
+    assert!(!home.join(".agents").exists());
+
+    let installed = install(home, &[], 0);
+    assert_eq!(gone(&[], "removed")["link"], installed["link"]);
+    assert!(home.join(LINK).symlink_metadata().is_err());
+
+    // A link to where the copy was is still ours. One that leads elsewhere isn't.
+    install(home, &[], 0);
+    fs::remove_dir_all(home.join(CANON)).unwrap();
+    assert_eq!(gone(&[], "removed")["link"], installed["link"]);
+    install(home, &["--no-claude"], 0);
+    symlink(home, home.join(LINK)).unwrap();
+    assert!(gone(&[], "removed").get("link").is_none());
+    assert_eq!(fs::read_link(home.join(LINK)).unwrap(), home);
+    fs::remove_file(home.join(LINK)).unwrap();
+
+    install(home, &[], 0);
+    let file = home.join(CANON).join("SKILL.md");
+    fs::write(&file, "mine").unwrap();
+    refuses_uninstall(home, &[], "--force");
+    assert_eq!(
+        fs::read_to_string(home.join(LINK).join("SKILL.md")).unwrap(),
+        "mine"
+    );
+    fs::write(
+        home.join(CANON).join(".strix-managed"),
+        "managed by strix skill install (0.0.1)\n",
+    )
+    .unwrap();
+    refuses_uninstall(home, &[], "may have been edited");
+    gone(&["--force"], "removed");
+
+    fs::create_dir_all(home.join(CANON)).unwrap();
+    fs::write(&file, "theirs").unwrap();
+    refuses_uninstall(home, &[], "not written by strix");
+    refuses_uninstall(home, &["--force"], "not written by strix");
+    assert_eq!(fs::read_to_string(&file).unwrap(), "theirs");
 }

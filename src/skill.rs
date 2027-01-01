@@ -31,7 +31,9 @@ pub(crate) fn handle_usage_error(err: &clap::Error) {
         return;
     }
     let message = match err.kind() {
-        ErrorKind::InvalidSubcommand => "unknown skill command, expected install or path",
+        ErrorKind::InvalidSubcommand => {
+            "unknown skill command, expected install, status, uninstall or path"
+        }
         ErrorKind::ArgumentConflict
             if args.iter().any(|a| a == "--claude") && args.iter().any(|a| a == "--no-claude") =>
         {
@@ -63,19 +65,53 @@ pub fn run(action: Option<&SkillAction>) -> Result<()> {
             #[cfg(any(target_os = "linux", target_os = "macos"))]
             let result = install::run(args);
             #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-            let result: Result<()> = Err(anyhow::anyhow!("skill install requires Linux or macOS"));
-            if args.json {
-                if let Err(err) = result {
-                    println!(
-                        "{}",
-                        json!({"error": {"kind":"install","message":format!("{err:#}")}})
-                    );
-                    std::process::exit(1);
-                }
-            }
-            result
+            let result = Err(anyhow::anyhow!("skill install requires Linux or macOS"));
+            or_json_error(result, "install", args.json)
+        }
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        Some(SkillAction::Status { project, json }) => {
+            report(install::status::status(*project), *json)
+        }
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        Some(SkillAction::Uninstall {
+            project,
+            force,
+            json,
+        }) => report(install::status::uninstall(*project, *force), *json),
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        Some(SkillAction::Status { json, .. } | SkillAction::Uninstall { json, .. }) => {
+            or_json_error(
+                Err(anyhow::anyhow!("this command requires Linux or macOS")),
+                "internal",
+                *json,
+            )
         }
     }
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn report<T: serde::Serialize + std::fmt::Display>(result: Result<T>, json: bool) -> Result<()> {
+    let printed = result.and_then(|value| {
+        if json {
+            println!("{}", serde_json::to_string(&value)?);
+        } else {
+            print!("{value}");
+        }
+        Ok(())
+    });
+    or_json_error(printed, "internal", json)
+}
+
+/// With `--json`, print the error as JSON and exit here.
+fn or_json_error(result: Result<()>, kind: &str, json: bool) -> Result<()> {
+    if let (true, Err(err)) = (json, &result) {
+        println!(
+            "{}",
+            json!({"error": {"kind": kind, "message": format!("{err:#}")}})
+        );
+        std::process::exit(1);
+    }
+    result
 }
 
 /// The base data directory: `$STRIX_DATA_DIR` when set to a non-empty value
