@@ -350,6 +350,9 @@ fn status_tells_edited_from_outdated() {
     fs::write(&file, SOURCE).unwrap();
     fs::write(home.join(CANON).join("mine"), "").unwrap();
     states(json!(true), false);
+    let large = fs::File::create(home.join(CANON).join("mine")).unwrap();
+    large.set_len(5 << 20).unwrap();
+    states(json!(true), false);
     fs::remove_file(home.join(CANON).join("mine")).unwrap();
 
     // Another version's files, as it wrote them.
