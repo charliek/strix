@@ -330,8 +330,10 @@ Usage errors use `"kind":"usage"`. Without JSON, errors go to stderr.
 Shows what is installed and changes nothing. `--project` looks in the current
 directory. `--json` prints one object with `cli` (always `strix`), `version`
 (this binary's), `scope`, `skills` (a list with one entry), and `update` and
-`remove`, the commands to run for each as lists of arguments. `update` keeps the
-Claude link as it is, so it includes `--no-claude` when there is none.
+`remove`, the commands to run for each as lists of arguments. For an
+installed copy, `update` keeps the Claude link as it is: it includes
+`--no-claude` when a user copy has none, and `--claude` when a project copy has
+one. When nothing is installed, it is the plain command.
 
 | Field of the entry | Meaning |
 |---|---|
@@ -340,10 +342,11 @@ Claude link as it is, so it includes `--no-claude` when there is none.
 | `link` | The Claude link, when there is one and it leads to `dir`. |
 | `installed_version` | The strix version that wrote the copy. Managed copies only. |
 | `edited` | Whether the files changed since. `null` when an older strix wrote them and that can't be told. Managed copies only. |
-| `outdated` | Whether this binary ships another skill than it last wrote. Managed copies only. |
+| `outdated` | Whether this binary ships another skill than it last wrote, or, for a copy from before the SHA-256, than is there. Managed copies only. |
 
 The `.strix-managed` marker holds the version and a SHA-256 over the installed
-files, so other tools can check for edits without running strix. The
+files, so other tools can check for edits without running strix. Copies from
+versions before these commands lack the SHA-256 until the next install. The
 [shared convention](https://github.com/charliek/agent-skills/blob/main/skills/cli-skills/SKILL.md)
 defines both.
 
@@ -356,8 +359,8 @@ elsewhere. With `--json`, the entry in `skills` has `skill`, `dir`, `status`
 (`removed` or `absent`) and, when a link was removed, `link`. Nothing to remove
 is a success.
 
-Both exit with `0` on success and `1` on failure. With `--json`, their errors
-have `"kind":"internal"`.
+Both exit with `0` on success, `1` on failure and `2` on invalid arguments.
+With `--json`, those errors have `"kind":"internal"` and `"kind":"usage"`.
 
 ### `path`
 
