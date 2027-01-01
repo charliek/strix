@@ -5,6 +5,8 @@ strix [OPTIONS] [PATH]
 strix diff [RANGE] [PATH]
 strix comment [PATH] <list|add|rm|clear|gc>
 strix skill install [--project] [--claude | --no-claude] [--force] [--json]
+strix skill status [--project] [--json]
+strix skill uninstall [--project] [--force] [--json]
 strix skill path [--json]
 ```
 
@@ -265,11 +267,13 @@ itself stays parseable and self-consistent either way.
 
 ```text
 strix skill install [--project] [--claude | --no-claude] [--force] [--json]
+strix skill status [--project] [--json]
+strix skill uninstall [--project] [--force] [--json]
 strix skill path [--json]
 ```
 
-Run `strix skill` for help. Both actions work without a git repository and
-ship the same `strix-review` skill described in the
+Run `strix skill` for help. Every action works without a git repository and
+ships the same `strix-review` skill described in the
 [review loop guide](../guides/review-loop.md).
 
 ### `install`
@@ -320,6 +324,40 @@ Success and help exit with `0`. An installation failure exits with `1`.
 Invalid arguments or an unknown skill command exit with `2`. With `--json`,
 installation errors have the form `{"error":{"kind":"install","message":"…"}}`.
 Usage errors use `"kind":"usage"`. Without JSON, errors go to stderr.
+
+### `status`
+
+Shows what is installed and changes nothing. `--project` looks in the current
+directory. `--json` prints one object with `cli` (always `strix`), `version`
+(this binary's), `scope`, `skills` (a list with one entry), and `update` and
+`remove`, the commands to run for each as lists of arguments. `update` keeps the
+Claude link as it is, so it includes `--no-claude` when there is none.
+
+| Field of the entry | Meaning |
+|---|---|
+| `skill`, `dir` | `strix-review` and its absolute directory. |
+| `state` | `managed` (strix wrote it), `missing`, or `unmanaged` (something else is there). |
+| `link` | The Claude link, when there is one and it leads to `dir`. |
+| `installed_version` | The strix version that wrote the copy. Managed copies only. |
+| `edited` | Whether the files changed since. `null` when an older strix wrote them and that can't be told. Managed copies only. |
+| `outdated` | Whether this binary ships another skill than it last wrote. Managed copies only. |
+
+The `.strix-managed` marker holds the version and a SHA-256 over the installed
+files, so other tools can check for edits without running strix. The
+[shared convention](https://github.com/charliek/agent-skills/blob/main/skills/cli-skills/SKILL.md)
+defines both.
+
+### `uninstall`
+
+Removes the copy that `strix skill install` wrote, and the Claude link to it. A
+copy that was edited, or that might have been, needs `--force`. One that strix
+did not write stays, even with `--force`, and so does a link that leads
+elsewhere. With `--json`, the entry in `skills` has `skill`, `dir`, `status`
+(`removed` or `absent`) and, when a link was removed, `link`. Nothing to remove
+is a success.
+
+Both exit with `0` on success and `1` on failure. With `--json`, their errors
+have `"kind":"internal"`.
 
 ### `path`
 
