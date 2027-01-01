@@ -81,6 +81,29 @@ pub enum Command {
 pub enum SkillAction {
     /// Install or refresh strix-review in ~/.agents/skills and link it into ~/.claude/skills.
     Install(InstallArgs),
+    /// Show whether the installed skill was edited or is outdated. Reads only.
+    Status {
+        /// Look in the current directory instead of your home directory.
+        #[arg(long)]
+        project: bool,
+        /// Print one JSON result or error on stdout.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Remove the skill that strix installed, and the Claude Code link to it.
+    ///
+    /// A copy that strix did not write stays, even with --force.
+    Uninstall {
+        /// Remove it from the current directory instead of your home directory.
+        #[arg(long)]
+        project: bool,
+        /// Remove a copy that was edited, or that might have been.
+        #[arg(long)]
+        force: bool,
+        /// Print one JSON result or error on stdout.
+        #[arg(long)]
+        json: bool,
+    },
     /// Write the bundled `strix-review` skill to the data directory and print
     /// its absolute path (overwritten each run, so it tracks this binary).
     ///

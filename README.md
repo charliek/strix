@@ -112,6 +112,8 @@ strix skill install
 This writes `~/.agents/skills/strix-review/` and creates a relative symlink
 at `~/.claude/skills/strix-review`. Use `--project` for a copy in the
 current directory, adding `--claude` if you want the project link too.
+`strix skill status` shows whether the copy was edited or is outdated, and
+`strix skill uninstall` removes it.
 
 You can also install the same skill from the repository with
 [skills.sh](https://skills.sh) using `npx skills add charliek/strix`. Choose

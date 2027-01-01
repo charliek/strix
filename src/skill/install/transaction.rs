@@ -16,7 +16,7 @@ use rustix::fs::{
 };
 use rustix::io::Errno;
 
-use super::{Destination, FILES, NAME};
+use super::{files, Destination, NAME};
 
 const DIR: OFlags = OFlags::RDONLY
     .union(OFlags::DIRECTORY)
@@ -47,7 +47,7 @@ fn identity(parent: &OwnedFd, name: &str) -> Result<(u64, u64)> {
 }
 
 impl<'a> Swap<'a> {
-    fn stage(dest: &'a Destination, target: Option<&Path>) -> Result<Self> {
+    fn open(dest: &'a Destination) -> Result<Self> {
         let skills = dest.parent();
         let root = skills
             .parent()
@@ -61,13 +61,17 @@ impl<'a> Swap<'a> {
             ".strix-install-{:016x}",
             getrandom::u64().map_err(std::io::Error::other)?
         );
-        let swap = Self {
+        Ok(Self {
             dest,
             parent,
             skills,
             temp,
             published: None,
-        };
+        })
+    }
+
+    fn stage(dest: &'a Destination, target: Option<&Path>) -> Result<Self> {
+        let swap = Self::open(dest)?;
         if let Some(target) = target {
             symlinkat(target, &swap.parent, &swap.temp)?;
         } else {
@@ -81,7 +85,7 @@ impl<'a> Swap<'a> {
 
     fn write_files(&self) -> Result<()> {
         let dir = openat(&self.parent, &self.temp, DIR, Mode::empty())?;
-        for (name, data) in FILES {
+        for (name, data) in files() {
             let flags = OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY | OFlags::CLOEXEC;
             let mut file = File::from(openat(&dir, name, flags, Mode::from_raw_mode(0o644))?);
             file.write_all(data.as_bytes())?;
@@ -153,6 +157,59 @@ impl<'a> Swap<'a> {
             Err(cleanup) => err.context(format!("{cleanup:#}")),
         }
     }
+}
+
+/// Move every destination out of its skills directory, look at each again with
+/// `check`, and only then delete them. Put them all back if anything fails.
+pub(super) fn remove_all(
+    dests: &[&Destination],
+    check: impl Fn(&Destination, &Path) -> Result<()>,
+) -> Result<()> {
+    let mut moved: Vec<Swap> = Vec::new();
+    let result = dests.iter().try_for_each(|dest| {
+        let swap = Swap::open(dest)?;
+        renameat_with(
+            &swap.skills,
+            NAME,
+            &swap.parent,
+            &swap.temp,
+            RenameFlags::NOREPLACE,
+        )
+        .with_context(|| format!("removing {}", dest.path.display()))?;
+        moved.push(swap);
+        let swap = &moved[moved.len() - 1];
+        let previous = dest.previous.as_ref().context("nothing to remove")?;
+        ensure!(
+            identity(&swap.parent, &swap.temp)? == (previous.dev(), previous.ino()),
+            "{} changed while it was being removed",
+            dest.path.display()
+        );
+        check(dest, &swap.temp_path())
+    });
+    if let Err(mut err) = result {
+        for swap in moved.iter().rev() {
+            if let Err(restore) = renameat_with(
+                &swap.parent,
+                &swap.temp,
+                &swap.skills,
+                NAME,
+                RenameFlags::NOREPLACE,
+            ) {
+                err = err.context(format!(
+                    "could not put back {}: {restore}, it is at {}",
+                    swap.dest.path.display(),
+                    swap.temp_path().display()
+                ));
+            }
+        }
+        return Err(err);
+    }
+    for swap in &moved {
+        remove(&swap.parent, swap.temp.as_ref(), 0).with_context(|| {
+            format!("skill removed, cleaning up {}", swap.temp_path().display())
+        })?;
+    }
+    Ok(())
 }
 
 // A forced replacement may contain a tree of unrelated files or symlinks.
