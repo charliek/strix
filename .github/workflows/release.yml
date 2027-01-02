@@ -208,16 +208,17 @@ jobs:
           export LC_ALL=C
           dir="$(mktemp -d)"
           cd "${dir}"
-          gh release download "${GITHUB_REF_NAME}" \
-            -p 'strix_*.tar.gz' -p 'strix_*.deb' -p 'strix-*.pkg.tar.zst'
+          gh release download "${GITHUB_REF_NAME}"
+          rm -f checksums.txt   # from an earlier attempt
+          all=( * )
           tars=( strix_*.tar.gz )
           debs=( strix_*.deb )
           pkgs=( strix-*.pkg.tar.zst )
-          if [ "${#tars[@]}/${#debs[@]}/${#pkgs[@]}" != "4/2/2" ]; then
-            echo "::error::expected 4 tarballs, 2 .debs and 2 Arch packages on ${GITHUB_REF_NAME}, found: $(echo *)"
+          if [ "${#tars[@]}/${#debs[@]}/${#pkgs[@]}/${#all[@]}" != "4/2/2/8" ]; then
+            echo "::error::expected 4 tarballs, 2 .debs and 2 Arch packages on ${GITHUB_REF_NAME}, found: ${all[*]}"
             exit 1
           fi
-          sha256sum strix* > checksums.txt
+          sha256sum -- "${all[@]}" > checksums.txt
           cat checksums.txt
           gh release upload "${GITHUB_REF_NAME}" checksums.txt --clobber
 
