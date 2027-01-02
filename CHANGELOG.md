@@ -8,6 +8,26 @@ Each release below is headed by a `## vX.Y.Z` entry added by
 `/release-workflows:release`; `release.yml` turns that section into the GitHub
 Release notes.
 
+## v0.1.3 — 2027-01-01
+
+Adds `strix skill status` and `strix skill uninstall`, so the bundled skill can
+be checked and removed as well as installed. Merged via #49, #51 and #52.
+
+### Added
+- **`strix skill status`** (#49, #51) — says whether the installed copy is
+  missing, managed or someone else's, whether it was edited since strix wrote
+  it, and whether it is behind this strix. `--json` adds the commands that
+  update and remove it; `--project` looks in the current repository.
+- **`strix skill uninstall`** (#49, #51, #52) — removes the copy and its Claude
+  Code link. An edited copy needs `--force`, which also removes one with files
+  it can't read; a copy strix didn't write always stays. Without `--force` it
+  deletes only what it checked, so a file added meanwhile is kept.
+
+### Changed
+- **`.strix-managed` marker** (#49) — gains a last line, a SHA-256 over the
+  skill's files. `strix skill install` adds it to a copy from v0.1.2, which then
+  reads as updated.
+
 ## v0.1.2 — 2026-12-20
 
 Adds `strix skill install` following the shared cross-agent CLI skill
