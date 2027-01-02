@@ -1,6 +1,6 @@
 {
   "name": "strix",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Address inline strix review comments on branch diffs and uncommitted changes.",
   "author": {
     "name": "Charlie Knudsen",
