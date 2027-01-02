@@ -159,13 +159,19 @@ impl<'a> Swap<'a> {
     }
 }
 
+/// Paths in a directory, each after the directory that holds it, and whether
+/// it is a directory itself.
+pub(super) type Entries = Vec<(PathBuf, bool)>;
+
 /// Move every destination out of its skills directory, look at each again with
 /// `check`, and only then delete them. Put them all back if anything fails.
+/// When `check` returns what is in a directory, nothing else in it goes.
 pub(super) fn remove_all(
     dests: &[&Destination],
-    check: impl Fn(&Destination, &Path) -> Result<()>,
+    check: impl Fn(&Destination, &Path) -> Result<Option<Entries>>,
 ) -> Result<()> {
     let mut moved: Vec<Swap> = Vec::new();
+    let mut checked = Vec::new();
     let result = dests.iter().try_for_each(|dest| {
         let swap = Swap::open(dest)?;
         renameat_with(
@@ -184,7 +190,8 @@ pub(super) fn remove_all(
             "{} changed while it was being removed",
             dest.path.display()
         );
-        check(dest, &swap.temp_path())
+        checked.push(check(dest, &swap.temp_path())?);
+        Ok(())
     });
     if let Err(mut err) = result {
         for swap in moved.iter().rev() {
@@ -204,11 +211,50 @@ pub(super) fn remove_all(
         }
         return Err(err);
     }
-    for swap in &moved {
-        remove(&swap.parent, swap.temp.as_ref(), 0).with_context(|| {
-            format!("skill removed, cleaning up {}", swap.temp_path().display())
-        })?;
+    // Delete what can be deleted before reporting what can't.
+    let mut errors = Vec::new();
+    for (swap, entries) in moved.iter().zip(&checked) {
+        let removed = match entries {
+            Some(entries) => remove_listed(&swap.parent, &swap.temp, entries),
+            None => remove(&swap.parent, swap.temp.as_ref(), 0),
+        };
+        if let Err(err) = removed {
+            errors.push(format!("{}: {err:#}", swap.temp_path().display()));
+        }
     }
+    ensure!(
+        errors.is_empty(),
+        "skill removed, cleanup failed: {}",
+        errors.join(", ")
+    );
+    Ok(())
+}
+
+// A program that still has the directory open can add a file to it after the
+// last look. Unlinking only what that look found leaves the file, because its
+// directory isn't empty.
+fn remove_listed(parent: &OwnedFd, name: &str, entries: &Entries) -> Result<()> {
+    let root = openat(parent, name, DIR, Mode::empty())?;
+    for (path, is_dir) in entries.iter().rev() {
+        let flags = if *is_dir {
+            AtFlags::REMOVEDIR
+        } else {
+            AtFlags::empty()
+        };
+        let removed = path
+            .parent()
+            .unwrap()
+            .iter()
+            .try_fold(root.try_clone()?, |dir, part| {
+                openat(&dir, part, DIR, Mode::empty())
+            })
+            .and_then(|dir| unlinkat(&dir, path.file_name().unwrap(), flags));
+        match removed {
+            Ok(()) | Err(Errno::NOENT) => {}
+            Err(err) => return Err(err.into()),
+        }
+    }
+    unlinkat(parent, name, AtFlags::REMOVEDIR)?;
     Ok(())
 }
 
