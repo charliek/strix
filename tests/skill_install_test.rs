@@ -3,7 +3,7 @@
 #![cfg(any(target_os = "linux", target_os = "macos"))]
 
 use std::fs;
-use std::os::unix::fs::{symlink, MetadataExt};
+use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -456,6 +456,14 @@ fn uninstall_removes_only_what_strix_wrote() {
     )
     .unwrap();
     refuses_uninstall(home, &[], "may have been edited");
+    gone(&["--force"], "removed");
+
+    // With --force, a file that can't be read is no reason to keep the copy.
+    install(home, &[], 0);
+    let locked = home.join(CANON).join("locked");
+    fs::write(&locked, "").unwrap();
+    fs::set_permissions(&locked, PermissionsExt::from_mode(0o000)).unwrap();
+    refuses_uninstall(home, &[], "");
     gone(&["--force"], "removed");
 
     fs::create_dir_all(home.join(CANON)).unwrap();
