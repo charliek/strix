@@ -188,6 +188,39 @@ jobs:
           done
           gh release upload "${GITHUB_REF_NAME}" "${assets[@]}" --clobber
 
+  # ─── hash every asset into one checksums.txt ───
+  # After all four builds, because each uploads its own assets, and before
+  # finalize-release, so Homebrew and apt aren't updated without it.
+  # Same name and format as the GoReleaser repos (prox, codelens, craze).
+  checksums:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Upload checksums.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          export LC_ALL=C
+          dir="$(mktemp -d)"
+          cd "${dir}"
+          gh release download "${GITHUB_REF_NAME}" \
+            -p 'strix_*.tar.gz' -p 'strix_*.deb' -p 'strix-*.pkg.tar.zst'
+          tars=( strix_*.tar.gz )
+          debs=( strix_*.deb )
+          pkgs=( strix-*.pkg.tar.zst )
+          if [ "${#tars[@]}/${#debs[@]}/${#pkgs[@]}" != "4/2/2" ]; then
+            echo "::error::expected 4 tarballs, 2 .debs and 2 Arch packages on ${GITHUB_REF_NAME}, found: $(echo *)"
+            exit 1
+          fi
+          sha256sum strix* > checksums.txt
+          cat checksums.txt
+          gh release upload "${GITHUB_REF_NAME}" checksums.txt --clobber
+
   # ─── flip the Release out of draft + mark it as `latest` ───
   # See cc-plugins:release-workflows references/workflows/job-finalize-release.yml
   # for the rationale. Short version: `gh release create` occasionally stores
@@ -201,7 +234,7 @@ jobs:
   # release is a no-op. Strix v0.0.2 hit this; the fix landed in
   # cc-plugins#12 and is adopted here.
   finalize-release:
-    needs: build
+    needs: checksums
     runs-on: ubuntu-latest
     permissions:
       contents: write

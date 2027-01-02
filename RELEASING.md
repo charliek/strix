@@ -30,6 +30,9 @@ That's it. Everything else is automatic.
      and an Arch package (`nfpm`, `packaging/nfpm-arch.yaml`) for the two linux
      targets; uploads `strix_<os>_<arch>.tar.gz`, `strix_<version>_<arch>.deb`
      and `strix-<version>-1-<x86_64|aarch64>.pkg.tar.zst` to the Release
+   - **checksums** — once all four builds are up, uploads `checksums.txt`, the
+     SHA-256 of each of the eight files; if one is missing it fails, and Homebrew
+     and apt aren't updated
    - **homebrew** — renders `scripts/release/strix.rb.tmpl` with the four tarball
      sha256s and pushes `Formula/strix.rb` to `charliek/homebrew-tap`
    - **apt-dispatch** — fires a `repository_dispatch` (`event_type=publish`,
@@ -109,6 +112,7 @@ ruleset/bypass wiring is required there.
 | `create-github-app-token` → `no access to <repo>` | App not installed on that repo | Install the App on the missing repo, then re-run |
 | `update-version.sh` not found | Convention not adopted | Run `/release-workflows:setup` |
 | Tag pushed, `version-check` fails | Tagged a commit that didn't run `update-version.sh` | Re-bump locally + cut a fresh patch tag (don't move an existing tag) |
+| `checksums` fails: "expected 4 tarballs, 2 .debs and 2 Arch packages" | A file is missing from the Release, or a re-run left an extra one behind | The error lists what it found. Delete an extra with `gh release delete-asset`, or re-run the build that should have uploaded the missing one, then re-run `checksums` and the jobs after it |
 | `homebrew`/`apt-dispatch` warned + skipped | `RELEASE_BOT_APP_ID` unset | Set the App secrets; re-run the release jobs |
 | pacman repo doesn't show the new version | `apt-dispatch` was skipped, so no publish ran (see the row above); or apt-charliek's `publish-arch` job failed. It stops if *any* non-optional package's assets can't be fetched, not just strix's | Check that `apt-dispatch` actually fired, then check the apt-charliek run. If another package's assets failed to fetch with a transient error, re-run the failed job |
 | apt repo doesn't show the new version | `strix` missing from apt-charliek `packages.yaml`, or the dispatch didn't fire | Confirm the `strix` entry exists and re-run the `apt-dispatch` job |
